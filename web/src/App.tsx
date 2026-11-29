@@ -1,3 +1,4 @@
+import { PluginsPage } from "@/components/PluginsPage";
 import { ChannelEditor, GroupsPage } from "@/components/Administration";
 import {
   useCallback,
@@ -62,7 +63,6 @@ import {
   type Channel,
   type Client,
   type MusicBot,
-  type Plugin,
   type PluginPage,
   type Status,
 } from "@/lib/api";
@@ -703,7 +703,12 @@ function ChannelsPage({ api, refresh }: { api: Api; refresh: number }) {
         </p>
         <div className="panel-heading">
           <h2>{creating ? "Channel erstellen" : "Channel-Details"}</h2>
-          {channel && <div className="admin-actions"><span className="admin-current-name">{channel.name}</span><Badge variant="outline">#{channel.id}</Badge></div>}
+          {channel && (
+            <div className="admin-actions">
+              <span className="admin-current-name">{channel.name}</span>
+              <Badge variant="outline">#{channel.id}</Badge>
+            </div>
+          )}
         </div>
         {creating || channel ? (
           <ChannelEditor
@@ -730,67 +735,6 @@ function ChannelsPage({ api, refresh }: { api: Api; refresh: number }) {
         )}
       </section>
     </div>
-  );
-}
-function PluginsPage({
-  api,
-  refresh,
-  pages,
-}: {
-  api: Api;
-  refresh: number;
-  pages: PluginPage[];
-}) {
-  const plugins = useResource<Plugin[]>(api, "/api/web/plugins", refresh);
-  return (
-    <section className="panel">
-      <div className="panel-heading">
-        <h2>Installierte Plugins</h2>
-        <Badge variant="secondary">{plugins.data?.length ?? 0} geladen</Badge>
-      </div>
-      <InlineError message={plugins.error} retry={plugins.retry} />
-      {!plugins.data && plugins.loading ? (
-        <LoadingRows />
-      ) : plugins.data?.length ? (
-        <div className="divide-y">
-          {plugins.data.map((plugin) => (
-            <div className="plugin-row" key={plugin.id}>
-              <span className="plugin-icon">
-                <CubeIcon />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-3">
-                  <h3 className="font-medium">{plugin.name}</h3>
-                  <span className="font-mono text-xs text-muted-foreground">
-                    v{plugin.version}
-                  </span>
-                </div>
-                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                  {plugin.description || plugin.id}
-                </p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {pages
-                    .filter((page) => page.plugin === plugin.id)
-                    .map((page) => (
-                      <Button variant="outline" asChild key={page.id}>
-                        <a href={`#/plugins/${page.plugin}/${page.id}`}>
-                          {page.title} öffnen
-                          <ArrowRightIcon />
-                        </a>
-                      </Button>
-                    ))}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <Empty title="Keine Plugins geladen">
-          Lege ein Plugin-JAR im konfigurierten Plugin-Ordner ab und starte den
-          Bot neu.
-        </Empty>
-      )}
-    </section>
   );
 }
 
@@ -1076,7 +1020,12 @@ function Workspace({
           ) : path === "/groups" ? (
             <GroupsPage api={api} refresh={refresh} />
           ) : path === "/plugins" ? (
-            <PluginsPage api={api} refresh={refresh} pages={pages.data ?? []} />
+            <PluginsPage
+              api={api}
+              refresh={refresh}
+              pages={pages.data ?? []}
+              onChanged={pages.retry}
+            />
           ) : (
             <Empty title="Seite nicht gefunden">
               Wähle eine Seite in der Navigation.

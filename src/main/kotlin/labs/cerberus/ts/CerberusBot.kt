@@ -36,7 +36,7 @@ class CerberusBot @JvmOverloads constructor(val config: BotConfig,
     private val rest = RestService(tokens, database)
     val web = if (config.webEnabled) labs.cerberus.ts.web.WebInterfaceService(rest) else null
     private val resources = ResourceScope()
-    private val plugins = PluginManager(services, config.dataDirectory.resolve("plugins"))
+    internal val plugins = PluginManager(services, config.dataDirectory.resolve("plugins"))
     private val running = AtomicBoolean()
     private val started = AtomicBoolean()
     private val stopped = CountDownLatch(1)
@@ -82,7 +82,7 @@ class CerberusBot @JvmOverloads constructor(val config: BotConfig,
                 RestResponse(if (server.isConnected) 200 else 503, mapOf("state" to state.name, "connected" to server.isConnected))
             })
             if (web != null) {
-                resources.own(labs.cerberus.ts.web.WebControlApi(this, rest) { plugins.descriptions() })
+                resources.own(labs.cerberus.ts.web.WebControlApi(this, rest))
                 resources.own(commands.register("web-token", "Create a web access token (local console only)", "cerberus.web.admin") { command ->
                     require(command.clientId == null) { "Web-Zugriffstokens werden nur in der lokalen Konsole erstellt." }
                     val scopes = setOf("GET", "POST", "PUT", "PATCH", "DELETE").flatMap { verb -> listOf("$verb /api/web/*", "$verb /api/plugins/*") }.toSet()

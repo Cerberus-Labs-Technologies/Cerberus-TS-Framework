@@ -1,17 +1,17 @@
 package labs.cerberus.ts.web
 
 import labs.cerberus.ts.CerberusBot
-import labs.cerberus.ts.plugin.PluginDescriptor
 import labs.cerberus.ts.plugin.ResourceScope
 import labs.cerberus.ts.rest.*
 import labs.cerberus.ts.service.RestService
 
 /** Shared administration data. Plugin-specific actions use each plugin's own /api/plugins namespace. */
-class WebControlApi(private val bot: CerberusBot, rest: RestService, private val plugins: () -> List<PluginDescriptor>) : AutoCloseable {
+class WebControlApi(private val bot: CerberusBot, rest: RestService) : AutoCloseable {
     private val scope = ResourceScope()
     init {
         scope.own(rest.registerController(Controller()))
         scope.own(WebAdministrationApi(bot.server, rest))
+        scope.own(WebPluginApi(bot.plugins, rest))
     }
     @RestController("/api/web")
     inner class Controller {
@@ -35,9 +35,6 @@ class WebControlApi(private val bot: CerberusBot, rest: RestService, private val
                 "clients" to it.properties["total_clients"]?.toIntOrNull())
         } }
         @RequestMapping(RequestMethod.GET, "/music") fun music() = bot.music.list()
-        @RequestMapping(RequestMethod.GET, "/plugins") fun plugins() = this@WebControlApi.plugins.invoke().map {
-            mapOf("id" to it.id, "name" to it.name, "version" to it.version, "description" to it.description, "authors" to it.authors)
-        }
         private fun <T> connected(action: () -> T): T {
             if (!bot.server.isConnected) throw RestException(503, "TeamSpeak-Verbindung ist unterbrochen")
             return action()

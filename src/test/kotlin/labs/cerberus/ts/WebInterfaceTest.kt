@@ -118,7 +118,7 @@ class WebInterfaceTest {
         }
         bot.use {
             RestService(bot.tokens).use { rest ->
-                WebControlApi(bot, rest) { emptyList() }.use {
+                WebControlApi(bot, rest).use {
                     val token = bot.tokens.generate(setOf("GET /api/web/*")); rest.start(InetSocketAddress("127.0.0.1", 0))
                     HttpClient.newHttpClient().use { client ->
                         fun get(path: String) = client.send(HttpRequest.newBuilder(URI("http://127.0.0.1:${rest.port}/api/web/$path"))

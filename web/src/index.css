@@ -169,3 +169,26 @@ code { font-family: var(--font-mono); font-size: .82em; }
 @media(max-width: 640px) { .admin-body { padding: 20px; } .admin-two { grid-template-columns: minmax(0, 1fr); } .admin-form > [data-slot=button] { width: 100%; white-space: normal; } .admin-permission { flex-direction: column; align-items: start; } .admin-layout .panel-heading { flex-wrap: wrap; } }
 
 .admin-current-name { font-size: 14px; overflow-wrap: anywhere; max-width: 220px; }
+
+.plugin-management { display: grid; gap: 24px; min-width: 0; }
+.plugin-management > .admin-notice { margin: 0; padding: 16px 20px; background: #eff8f3; border: 1px solid #cfe5d8; border-radius: 8px; }
+.plugin-upload-form { padding: 24px; display: grid; gap: 20px; }
+.plugin-upload-form input[type=file] { height: auto; min-height: 48px; padding: 10px 12px; width: 100%; min-width: 0; }
+.plugin-upload-form > button { justify-self: start; }
+.plugin-autoload { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; font-size: 14px; }
+.plugin-autoload input { width: 18px; height: 18px; accent-color: #2455e8; }
+.plugin-management .panel-heading { flex-wrap: wrap; }
+.plugin-management .plugin-row { min-width: 0; }
+.plugin-management .plugin-row h3 { overflow-wrap: anywhere; }
+.plugin-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.plugin-actions button, .plugin-actions a { min-height: 44px; white-space: normal; }
+.plugin-active { color: #216446; background: #e9f5ef; }
+.plugin-delete { color: #9c342d; }
+.plugin-delete-confirm { border: 1px solid #eaccc8; background: #fff8f7; padding: 20px; border-radius: 8px; margin-top: 20px; }
+.plugin-list-feedback { padding: 24px; }
+@media(max-width: 640px) {
+  .plugin-upload-form, .plugin-list-feedback { padding: 20px; }
+  .plugin-management .plugin-row { padding: 20px; gap: 12px; }
+  .plugin-management .plugin-icon { display: none; }
+  .plugin-upload-form > button, .plugin-actions > * { width: 100%; }
+}

@@ -61,6 +61,10 @@ export type Status = {
 }
 export type Client = { id: number; channelId: number; databaseId: number | null; uniqueId: string | null; nickname: string; serverGroups: number[] }
 export type Channel = { id: number; parentId: number; name: string; order: number | null; clients: number | null }
-export type Plugin = { id: string; name: string; version: string; description: string; authors: string[] }
+export type Plugin = {
+  id: string; name: string; version: string; description: string; authors: string[]
+  filename: string; enabled: boolean; loaded: boolean; state: string
+  dependencies: string[]; requiredBy: string[]; bundled: boolean; restartRequired: boolean; error: string | null
+}
 export type PluginPage = { plugin: string; pluginName: string; id: string; title: string; description: string; module: string; stylesheet: string | null; order: number }
 export type MusicBot = { id: string; connected: boolean; clientId: number; current: string | null; queued: string[]; paused: boolean; volume: number; error: string | null; metadata: { title: string; artist?: string; station?: string } | null; phase: string }

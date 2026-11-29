@@ -35,7 +35,7 @@ data class RestResponse @JvmOverloads constructor(val status: Int = 200, val bod
 class RestService(private val tokens: TokenService, database: DatabaseService? = null) : AutoCloseable {
     private val invocation = MethodInvocation(database)
     private data class Route(val method: String, val path: String, val segments: List<String>, val key: String,
-        val secured: Boolean, val action: (RestRequest) -> RestResponse, val active: AtomicBoolean = AtomicBoolean(true)) {
+        val secured: Boolean, val maximumBodyBytes: Int, val action: (RestRequest) -> RestResponse, val active: AtomicBoolean = AtomicBoolean(true)) {
         val specificity = segments.count { !it.startsWith(':') }
         fun match(candidate: String): Map<String, String>? {
             val parts = candidate.split('/')
@@ -58,6 +58,9 @@ class RestService(private val tokens: TokenService, database: DatabaseService? =
 
     fun route(method: String, path: String, action: (RestRequest) -> RestResponse): AutoCloseable =
         register(listOf(prepare(method, path, true, action)))
+    /** Large bodies are opt-in per authenticated route; all other endpoints retain their 1 MiB limit. */
+    fun route(method: String, path: String, maximumBodyBytes: Int, action: (RestRequest) -> RestResponse): AutoCloseable =
+        register(listOf(prepare(method, path, true, action, maximumBodyBytes)))
     /** Public endpoints are explicit; existing route() calls always require a token. */
     fun publicRoute(method: String, path: String, action: (RestRequest) -> RestResponse): AutoCloseable =
         register(listOf(prepare(method, path, false, action)))
@@ -65,14 +68,15 @@ class RestService(private val tokens: TokenService, database: DatabaseService? =
     fun registerController(controller: Any, prefix: String): AutoCloseable = register(ControllerBindings.routes(controller, mapper, invocation).map {
         prepare(it.method, prefix + it.path, it.secured, it.handler)
     })
-    private fun prepare(method: String, path: String, secured: Boolean, action: (RestRequest) -> RestResponse): Route {
+    private fun prepare(method: String, path: String, secured: Boolean, action: (RestRequest) -> RestResponse, maximumBodyBytes: Int = 1024 * 1024): Route {
+        require(maximumBodyBytes in 1..(32 * 1024 * 1024))
         require(method in setOf("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS") && TokenService.validPath(path))
         require('?' !in path && '#' !in path)
         val segments = path.split('/').map { if (it.startsWith('{') && it.endsWith('}')) ":${it.substring(1, it.length - 1)}" else it }
         val names = segments.filter { it.startsWith(':') }.map { it.drop(1) }
         require(names.all { it.matches(Regex("[A-Za-z][A-Za-z0-9_]*")) } && names.distinct().size == names.size) { "Invalid or duplicate path parameter" }
         val shape = segments.joinToString("/") { if (it.startsWith(':')) ":" else it }
-        return Route(method, path, segments, "$method $shape", secured, action)
+        return Route(method, path, segments, "$method $shape", secured, maximumBodyBytes, action)
     }
     @Synchronized private fun register(entries: List<Route>): AutoCloseable {
         check(!closed) { "REST service is closed" }
@@ -106,8 +110,8 @@ class RestService(private val tokens: TokenService, database: DatabaseService? =
                             RestResponse(401, mapOf("error" to "Unauthorized"))
                         route == null || !route.active.get() -> RestResponse(404, mapOf("error" to "Not found"))
                         else -> {
-                            val body = exchange.requestBody.readNBytes(1024 * 1024 + 1)
-                            if (body.size > 1024 * 1024) RestResponse(413, mapOf("error" to "Body too large"))
+                            val body = exchange.requestBody.readNBytes(route.maximumBodyBytes + 1)
+                            if (body.size > route.maximumBodyBytes) RestResponse(413, mapOf("error" to "Body too large"))
                             else route.action(RestRequest(exchange.requestMethod, path, exchange.requestURI.rawQuery, body,
                                 route.match(path).orEmpty(), exchange.requestHeaders.entries.associate { it.key.lowercase() to it.value.toList() }))
                         }

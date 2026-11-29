@@ -62,7 +62,7 @@ class WelcomePlugin : JavaPlugin(), Listener {
 `onLoad()` läuft ohne Parameter. Dienste, Metadaten, `dataFolder` und deklarierte Commands sind dann verfügbar;
 die Serververbindung wird erst danach hergestellt. Listener und Tasks in `onEnable()` registrieren.
 Im Konstruktor noch keine Framework-Zugriffe ausführen.
-`onEnable()` läuft einmal nach der ersten erfolgreichen Verbindung. Wiederverbindungen melden `StateChanged`.
+`onEnable()` läuft beim Bot-Start nach der ersten erfolgreichen Verbindung. Erneutes Aktivieren im Webinterface erzeugt eine neue Plugin-Instanz und ruft `onLoad()` und `onEnable()` erneut auf. Wiederverbindungen melden `StateChanged`.
 Das ausführbare Beispiel begrüßt in `onEnable()` alle bereits verbundenen Benutzer privat mit `hallo <Name>`.
 Es fragt die aktuelle Clientliste ab und überspringt Query-Clients. Später beitretende Benutzer werden dadurch nicht automatisch begrüßt.
 `onDisable()` läuft auch beim Aufräumen nach teilweise fehlgeschlagenem Laden; eigene Initialisierung kann deshalb unvollständig sein.
@@ -166,3 +166,33 @@ Gemeinsam veränderliche Daten entsprechend synchronisieren. Alle zugeordneten T
 
 Die Low-Level-API `CerberusPlugin`/`PluginContext` ist ebenfalls verfügbar. Pro JAR entweder `plugin.yml` oder
 `META-INF/cerberus.properties` verwenden. Es gibt keine Abhängigkeit zu `org.bukkit` oder `io.papermc.paper`.
+
+
+## Plugins im Webinterface verwalten
+
+Unter **Plugins** werden alle installierten JARs mit Status, Version, Dateiname und Abhängigkeiten angezeigt. Die Verwaltung gehört zum Framework und bleibt verfügbar, wenn ein Plugin seine eigenen Web-Seiten entfernt.
+
+- **Plugin-JAR** auswählen und **Hochladen & aktivieren** wählen. Das Plugin wird ohne Bot-Neustart geladen; seine Befehle und registrierten Web-Seiten sind danach direkt verfügbar. Ohne den Haken **Nach dem Upload direkt aktivieren** wird es zunächst nur installiert.
+- **Deaktivieren** ruft `onDisable()` auf und schließt die zugeordneten Ressourcen: Befehle, Listener, Tasks, Web-Routen und Web-Seiten. Bei Musik werden die vom Plugin angelegten Audio- und Video-Bots getrennt.
+- **Aktivieren** erstellt eine neue Instanz mit neuem Ressourcenscope. Executor, Worker und andere Initialisierung können dadurch sauber neu angelegt werden. Eigene Ressourcen über `own(...)` verwalten und in `onDisable()` aufräumen; laufende eigene Threads müssen den Abbruch unterstützen.
+- **Löschen** nach Bestätigung deaktiviert das Plugin und entfernt seine JAR-Datei. `data/plugins/<id>/` und andere Plugin-Daten bleiben erhalten. Ein Update ist durch Löschen des alten JARs und Hochladen der neuen Version möglich; vorhandene Konfigurationen werden weiterverwendet.
+
+Harte Abhängigkeiten müssen vor dem Aktivieren vorhanden und aktiv sein. Ein noch benötigtes Plugin kann nicht deaktiviert werden, solange abhängige Plugins geladen sind; vor dem Löschen müssen auch deaktivierte abhängige Plugins entfernt werden. Fehlende Abhängigkeiten verhindern nicht den Bot-Start: das betroffene Plugin bleibt inaktiv und sichtbar. Zyklen werden abgewiesen. Fehlgeschlagene Aktivierungen räumen ihre Registrierungen auf und lassen die anderen Plugins weiterlaufen.
+
+Upload-Grenze: **32 MiB** pro JAR; Dateinamen dürfen Buchstaben, Ziffern, Punkt, Unterstrich und Bindestrich enthalten. Dateipfade, symbolische Links, ungültige Archive, inkompatible API-Versionen, fehlende Hauptklassen und doppelte Plugin-IDs werden abgewiesen. Bestehende Dateien werden nicht überschrieben. Die JAR-Datei wird zunächst geprüft und erst anschließend installiert. Plugins führen Code mit den Rechten des Bot-Prozesses aus; nur vertrauenswürdige Cerberus-Plugins installieren.
+
+Zustände liegen persistent in `data/plugins/.manager-state.json`. Diese Datei mit den Plugin-Konfigurationen sichern. Auch gelöschte mitgelieferte Plugins bleiben nach einem Pelikan-Neustart entfernt, obwohl das Startskript seine ausgewählten JARs erneut bereitstellt. Die reservierten Dateinamen `cerberus-bundled-*.jar` gehören weiter dem Startskript; eigene Uploads verwenden andere Namen. Wiederherstellung eines gelöschten mitgelieferten Plugins ist durch Upload seiner JAR unter einem eigenen Dateinamen möglich.
+
+Neue JPA-Entitäten, Embeddables, MappedSuperclasses oder Converter können nicht nachträglich in eine bereits geöffnete Hibernate-Persistenzeinheit eingetragen werden. Solche Uploads werden als **Neustart nötig** installiert; nach dem Bot-Neustart können sie aktiviert werden. Übliche Plugins ohne neue ORM-Mappings können unmittelbar geladen werden. Bestehende Mappings bleiben beim Deaktivieren erhalten.
+
+### Verwaltungs-API
+
+Die vorhandenen Bearer-Pfad-/Methodenrechte gelten:
+
+- `GET /api/web/plugins`: installierte Plugins einschließlich `enabled`, `loaded`, `state`, `dependencies`, `requiredBy`, `bundled`, `restartRequired` und `error`.
+- `POST /api/web/plugins/upload?filename=mein-plugin.jar`: rohe JAR-Bytes mit `Content-Type: application/java-archive` (alternativ `application/octet-stream` oder `application/zip`); Antwort `201`. Installiert zunächst inaktiv.
+- `POST /api/web/plugins/{id}/enable`: direkt laden/aktivieren.
+- `POST /api/web/plugins/{id}/disable`: deaktivieren und Ressourcen entfernen.
+- `DELETE /api/web/plugins/{id}`: deaktivieren und JAR entfernen; Daten bleiben erhalten.
+
+Reine GET-Tokens können keine dieser Änderungen auslösen. Die Upload-Route hat ihr eigenes Größenlimit; normale REST-Routen behalten ihr bisheriges Limit von 1 MiB. Reproduzierbare Prüfungen stehen in [plugin-management-validation.md](plugin-management-validation.md).

@@ -1,0 +1,70 @@
+{
+  "mode": "isolated-real-plugin-jars",
+  "checks": [
+    {
+      "name": "installed plugins show actual lifecycle state",
+      "passed": true
+    },
+    {
+      "name": "upload immediately loads an actual plugin JAR without restarting",
+      "passed": true
+    },
+    {
+      "name": "new plugin page appears and runs immediately",
+      "passed": true
+    },
+    {
+      "name": "deactivate unregisters routes and navigation then activate restores them",
+      "passed": true
+    },
+    {
+      "name": "polling preserves selected upload and activation preference",
+      "passed": true
+    },
+    {
+      "name": "plugin management fits 1440px",
+      "passed": true
+    },
+    {
+      "name": "plugin management fits 1024px",
+      "passed": true
+    },
+    {
+      "name": "plugin management fits 768px",
+      "passed": true
+    },
+    {
+      "name": "plugin management fits 390px",
+      "passed": true
+    },
+    {
+      "name": "plugin management fits 320px",
+      "passed": true
+    },
+    {
+      "name": "deletion requires confirmation and can be cancelled",
+      "passed": true
+    },
+    {
+      "name": "confirmed deletion removes the JAR and running plugin",
+      "passed": true
+    },
+    {
+      "name": "re-upload after deletion runs replacement class version",
+      "passed": true
+    },
+    {
+      "name": "failed activation is visible and other plugins keep running",
+      "passed": true
+    },
+    {
+      "name": "read-only tokens cannot disable upload or delete plugins",
+      "passed": true
+    },
+    {
+      "name": "no uncaught browser exceptions",
+      "passed": true
+    }
+  ],
+  "errors": []
+}
