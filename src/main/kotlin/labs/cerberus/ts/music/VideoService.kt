@@ -122,15 +122,21 @@ class VideoBot internal constructor(val id: String, node: String, helper: Path, 
         require(action in setOf("preview.open", "preview.poll", "preview.answer", "preview.candidates", "preview.close"))
         require(owner.matches(Regex("[a-f0-9]{64}")))
         if (action != "preview.open") require(session != null && session.matches(Regex("[a-f0-9-]{36}"))) { "Ungültige Video-Vorschau." }
-        require(after in 0..64 && (sdp == null || sdp.length <= 16000 && sdp.none { it.code < 32 && it !in setOf('\r', '\n', '\t') }) && (candidates == null || candidates.size <= 16 && candidates.sumOf { it.candidate.length } <= 8192 && candidates.all { it.candidate.length <= 2048 })) { "Ungültige Video-Vorschaudaten." }
+        require(after in 0..64 && (sdp == null || sdp.length <= 16000 && sdp.none { it.code < 32 && it !in setOf('\r', '\n', '\t') }) && (candidates == null || candidates.size <= 16 && candidates.sumOf { it.candidate.length } <= 8192 && candidates.all {
+            it.candidate.length <= 2048 && it.candidate.none { char -> char.code < 32 } &&
+                (it.sdpMid == null || it.sdpMid.length <= 32 && it.sdpMid.none { char -> char.code < 32 }) &&
+                (it.sdpMLineIndex == null || it.sdpMLineIndex in 0..2)
+        })) { "Ungültige Video-Vorschaudaten." }
         return mapper.treeToValue(request(mapOf("action" to action, "owner" to owner, "session" to session, "sdp" to sdp, "candidates" to candidates, "after" to after)), VideoPreview::class.java)
     }
     private fun request(body: Map<String, Any?>, timeout: Long = 15): com.fasterxml.jackson.databind.JsonNode {
         check(!closed && process.isAlive) { "Video-Worker ist getrennt." }
         val number = counter.incrementAndGet()
+        val line = mapper.writeValueAsString(body + ("requestId" to number))
+        require(line.length <= 32768) { "Video-Anfragedaten sind zu groß." }
         val result = CompletableFuture<com.fasterxml.jackson.databind.JsonNode>(); pending[number] = result
         try {
-            synchronized(outputLock) { output.write(mapper.writeValueAsString(body + ("requestId" to number))); output.newLine(); output.flush() }
+            synchronized(outputLock) { output.write(line); output.newLine(); output.flush() }
             return result.get(timeout, TimeUnit.SECONDS)
         } catch (e: java.util.concurrent.ExecutionException) { throw (e.cause as? RuntimeException ?: VideoWorkerException("Video-Aktion fehlgeschlagen.")) }
         catch (_: java.util.concurrent.TimeoutException) { throw VideoWorkerException("Video-Aktion dauert zu lange. Status vor erneutem Senden prüfen.") }

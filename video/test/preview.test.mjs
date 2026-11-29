@@ -14,6 +14,7 @@ test('web previews bind sessions to their token, enforce capacity and validate s
   await assert.rejects(previews.disconnect(other,result.session),/beendet/);
   await assert.rejects(previews.open(owner),/ausgelastet/);
   await assert.rejects(previews.candidates(owner,result.session,[{candidate:'candidate:bad\nsecret'}]),/ungültige/);
+  await assert.rejects(previews.candidates(owner,result.session,[{candidate:'candidate:bad\x01'}]),/ungültige/);
   assert.throws(()=>previews.poll(owner,result.session,65),/ungültiger/);
   assert.ok(Array.isArray(previews.poll(owner,result.session).candidates));
   await previews.disconnect(owner,result.session);assert.equal(previews.sessions.size,0);

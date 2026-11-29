@@ -49,7 +49,7 @@ export class PreviewSessions {
   }
   async candidates(owner, id, candidates) {
     const entry = this.get(owner, id);
-    if (!Array.isArray(candidates) || candidates.length > 16 || candidates.reduce((sum, c) => sum + (typeof c?.candidate === 'string' ? c.candidate.length : 0), 0) > 8192 || entry.received + candidates.length > 64 || candidates.some(c => !c || typeof c.candidate !== 'string' || c.candidate.length > 2048 || !c.candidate.startsWith('candidate:') || /[\r\n\x00]/.test(c.candidate) || (c.sdpMid != null && (typeof c.sdpMid !== 'string' || c.sdpMid.length > 32)) || (c.sdpMLineIndex != null && (!Number.isInteger(c.sdpMLineIndex) || c.sdpMLineIndex < 0 || c.sdpMLineIndex > 2)))) throw new Error('Video-Vorschau: ungültige ICE-Kandidaten.');
+    if (!Array.isArray(candidates) || candidates.length > 16 || candidates.reduce((sum, c) => sum + (typeof c?.candidate === 'string' ? c.candidate.length : 0), 0) > 8192 || entry.received + candidates.length > 64 || candidates.some(c => !c || typeof c.candidate !== 'string' || c.candidate.length > 2048 || !c.candidate.startsWith('candidate:') || /[\x00-\x1f]/.test(c.candidate) || (c.sdpMid != null && (typeof c.sdpMid !== 'string' || c.sdpMid.length > 32 || /[\x00-\x1f]/.test(c.sdpMid))) || (c.sdpMLineIndex != null && (!Number.isInteger(c.sdpMLineIndex) || c.sdpMLineIndex < 0 || c.sdpMLineIndex > 2)))) throw new Error('Video-Vorschau: ungültige ICE-Kandidaten.');
     entry.received += candidates.length;
     // mDNS host candidates can wait for DNS. Never block playback commands behind
     // that lookup; another host/reflexive candidate may already be connected.

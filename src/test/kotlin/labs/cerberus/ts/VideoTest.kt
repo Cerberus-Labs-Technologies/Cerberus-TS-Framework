@@ -74,6 +74,14 @@ class VideoTest {
             assertFailsWith<IllegalArgumentException> { bot.preview("preview.open", "bad") }
             assertFailsWith<IllegalArgumentException> { bot.preview("preview.poll", "a".repeat(64), "invalid") }
             assertFailsWith<IllegalArgumentException> { bot.preview("preview.answer", "a".repeat(64), result.session, sdp="x".repeat(16001)) }
+            for (candidate in listOf(
+                labs.cerberus.ts.music.PreviewCandidate("candidate:" + "\u0001".repeat(2000)),
+                labs.cerberus.ts.music.PreviewCandidate("candidate:1", "x".repeat(32768)),
+                labs.cerberus.ts.music.PreviewCandidate("candidate:1", "0", 3)
+            )) assertFailsWith<IllegalArgumentException> {
+                bot.preview("preview.candidates", "a".repeat(64), result.session, candidates=listOf(candidate))
+            }
+            assertTrue(bot.action("stop").connected) // Rejected input leaves IPC usable.
         }
     }
 
