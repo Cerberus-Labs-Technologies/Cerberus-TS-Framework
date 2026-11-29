@@ -61,7 +61,7 @@ class MusicPlugin : JavaPlugin() {
         if (server.web.isAvailable) {
             server.web.registerController(MusicWebController(this, music))
             server.web.registerPage(WebPage("control", "Musik-Bots", "Musik abspielen, Bots verbinden und Warteschlangen verwalten.", "index.js", "style.css", 50),
-                mapOf("index.js" to "web/index.js", "style.css" to "web/style.css", "video.js" to "web/video.js"))
+                mapOf("index.js" to "web/index.js", "style.css" to "web/style.css", "video.js" to "web/video.js", "preview.js" to "web/preview.js"))
         }
         logger.info("Musik-Befehle bereit: !music help")
     }

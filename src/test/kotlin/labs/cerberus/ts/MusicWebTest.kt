@@ -109,7 +109,11 @@ class MusicWebTest {
                                 for ((method, path, body) in listOf(
                                     Triple("POST", "/video", """{"id":"denied","channelId":7}"""),
                                     Triple("POST", "/video/denied/actions", """{"action":"play","source":"clip.mp4"}"""),
-                                    Triple("DELETE", "/video/denied", null)
+                                    Triple("DELETE", "/video/denied", null),
+                                    Triple("POST", "/video/denied/preview", null),
+                                    Triple("POST", "/video/denied/preview/00000000-0000-0000-0000-000000000000/answer", """{"sdp":"v=0"}"""),
+                                    Triple("POST", "/video/denied/preview/00000000-0000-0000-0000-000000000000/candidates", """{"candidates":[]}"""),
+                                    Triple("DELETE", "/video/denied/preview/00000000-0000-0000-0000-000000000000", null)
                                 )) {
                                     assertEquals(401, request(method, path, body, read).statusCode())
                                     assertEquals(401, request(method, path, body, null).statusCode())

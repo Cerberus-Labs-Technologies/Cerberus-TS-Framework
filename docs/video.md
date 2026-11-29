@@ -1,6 +1,6 @@
 # Video-Bots (Vorschau)
 
-Cerberus kann auf einem TeamSpeak-6-Server einen Video-Stream mit Ton veröffentlichen. Im Musik-Plugin zwischen **Audio-Bots** und **Video-Bots (Vorschau)** wechseln. Ein Video-Bot ist ein eigener TeamSpeak-Client mit dauerhafter Identität; bestehende Audio-Bots laufen unabhängig weiter.
+Cerberus kann auf einem TeamSpeak-6-Server einen Video-Stream mit Ton veröffentlichen. Im Musik-Plugin zwischen **Audio-Bots** und **Video-Bots** wechseln. Ein Video-Bot ist ein eigener TeamSpeak-Client mit dauerhafter Identität; bestehende Audio-Bots laufen unabhängig weiter.
 
 ## Bedienung
 
@@ -101,3 +101,21 @@ node video/browser-check.mjs /tmp/video-native-report.json
 ```
 
 Dieser Test verwendet den echten Publisher/Encoder, aber isolierte Signalisierung. Er ersetzt keinen Sicht-/Hörtest im offiziellen TS6-Client und keine Prüfung der laufenden Pelican-Instanz.
+
+## Live-Vorschau im Webinterface
+
+Im Video-Player zeigt **Aktuelles Video** den vom Bot aufgelösten Titel. Mit **Live-Vorschau öffnen** empfängt der Browser dieselben VP8-/Opus-Daten wie die TS6-Zuschauer, einschließlich lokaler Videos und direkter Links. Die Vorschau beginnt stumm; **Vorschau-Ton einschalten** betrifft nur diesen Browser. Die Bot-Lautstärke, Pause/Fortsetzen, Nächstes Video und Stoppen steuern dagegen die Wiedergabe für alle Zuschauer.
+
+Eine neue Vorschau benötigt laufende Wiedergabe. Bereits verbundene Vorschauen behalten beim Pausieren das letzte Bild. Stoppen, Titelwechsel, Bot-Wechsel, Wechsel zum Audio-Bereich und Verlassen der Seite beenden die Vorschau. Vollbild betrifft nur den lokalen Player. Der Browser benötigt keine Kamera- oder Mikrofonfreigabe.
+
+Es sind höchstens zwei Webvorschauen je Bot zusätzlich zu den TS6-Zuschauern möglich. Sie verwenden den bestehenden Encoder und die bereits eingerichteten Video-UDP-Allocations. Eine direkte WebRTC-Verbindung muss vom Browser zum Bot möglich sein; TURN ist weiterhin nicht enthalten.
+
+Die Signalisierung verwendet die bestehenden Bearer-Pfad-/Methodenrechte:
+
+- `POST /video/{id}/preview` erstellt eine Sitzung und liefert das SDP-Angebot.
+- `POST /video/{id}/preview/{session}/answer` übergibt die Antwort (`sdp`).
+- `POST /video/{id}/preview/{session}/candidates` übergibt bis zu 16 ICE-Kandidaten.
+- `GET /video/{id}/preview/{session}?after=0` liefert Verbindungsstatus und neue Kandidaten mit einem Cursor.
+- `DELETE /video/{id}/preview/{session}` beendet die Sitzung.
+
+Jede Sitzung ist an das erstellende Zugriffstoken gebunden. Ein reines GET-Lesetoken kann keine Vorschau starten; ein anderes Token erhält auch bei bekannter Sitzungs-ID keinen Zugriff. SDP- und Kandidatenlängen sind begrenzt. Verwaiste Sitzungen verfallen nach 45 Sekunden ohne Signalisierungsabruf, alle Sitzungen spätestens nach zwei Stunden. Die Sitzungskennung gehört nicht in öffentliche Logs oder Links.

@@ -21,7 +21,7 @@ export async function mount(root, api) {
         <details class="panel music-box" id="music-create-details" open>
           <summary>Bot verbinden</summary>
           <form id="music-create" class="music-form">
-            <div><label>Bot-ID<input aria-describedby="music-id-help" name="id" required pattern="[a-z][a-z0-9_-]{0,19}" maxlength="20" placeholder="radio" autocomplete="off"></label><small id="music-id-help">Kleinbuchstaben, Ziffern, _ und −; maximal 20 Zeichen.</small></div>
+            <div><label>Bot-ID<input aria-describedby="music-id-help" name="id" required pattern="[a-z](?:[a-z0-9_]|-){0,19}" maxlength="20" placeholder="radio" autocomplete="off"></label><small id="music-id-help">Kleinbuchstaben, Ziffern, _ und −; maximal 20 Zeichen.</small></div>
             <label>Anzeigename<input name="nickname" minlength="3" maxlength="30" placeholder="Cerberus Music radio" autocomplete="off"></label>
             <label>Start-Channel<select name="channelId" required aria-label="Start-Channel"></select></label>
             <label>Channel-Passwort <span class="music-muted">(optional)</span><input name="channelPassword" type="password" autocomplete="off"></label>
@@ -32,17 +32,17 @@ export async function mount(root, api) {
       <div class="music-main">
         <div id="music-error" class="music-error" role="alert" hidden></div>
         <p id="music-notice" role="status" aria-live="polite" class="music-notice"></p>
-        <section class="panel music-box" aria-labelledby="music-player-title">
-          <div class="music-section-head"><h2 id="music-player-title">Wiedergabe</h2><span id="music-phase" class="music-status">Kein Bot gewählt</span></div>
-          <h3 id="music-title">Musik bereitstellen</h3>
-          <p id="music-subtitle" class="music-muted">Verbinde einen Bot oder wähle ihn links aus.</p>
-          <p id="music-current" class="music-source"></p>
+        <section class="panel music-player audio-player" aria-labelledby="music-player-title">
+          <div class="music-player-head"><div><span class="music-eyebrow">MUSIKPLAYER</span><h2 id="music-player-title">Wiedergabe</h2></div><span id="music-phase" class="music-status">Kein Bot gewählt</span></div>
+          <div class="music-now-playing"><div class="music-artwork"><span class="music-disc" aria-hidden="true"></span><img id="music-artwork" alt="Cover des aktuellen Titels" referrerpolicy="no-referrer" hidden></div><div class="music-track-info"><span class="music-eyebrow">JETZT LÄUFT</span><h3 id="music-title">Musik bereitstellen</h3><p id="music-subtitle" class="music-muted">Verbinde einen Bot oder wähle ihn links aus.</p><span id="music-source-kind" class="music-source-kind">Audio</span></div></div>
+          <div class="music-player-body">
+          <details class="music-source-details"><summary>Quelle anzeigen</summary><p id="music-current" class="music-source"></p></details>
           <p id="music-playback-error" class="music-error" role="alert" hidden></p>
           <p id="music-presentation-error" class="music-error" hidden></p>
           <fieldset id="music-controls" disabled>
             <legend class="music-sr">Ausgewählten Musik-Bot steuern</legend>
-            <div class="music-actions">
-              <button type="button" data-action="pause" id="music-pause">Pausieren</button>
+            <div class="music-transport">
+              <button type="button" class="music-primary music-play-button" data-action="pause" id="music-pause">Pausieren</button>
               <button type="button" data-action="skip">Nächster Titel</button>
               <button type="button" data-action="stop">Stoppen & Queue leeren</button>
             </div>
@@ -51,17 +51,18 @@ export async function mount(root, api) {
               <div class="music-actions"><button type="submit" name="mode" value="play" class="music-primary">Jetzt abspielen</button><button type="submit" name="mode" value="enqueue">Zur Queue hinzufügen</button></div>
               <small>„Jetzt abspielen“ ersetzt die laufende Wiedergabe und die Warteschlange.</small>
             </form>
-            <form id="music-volume-form" class="music-inline-form music-separated">
-              <label>Lautstärke in %<input name="volume" id="music-volume" type="number" min="0" max="100" required value="50"></label><button type="submit">Lautstärke setzen</button>
+            <form id="music-volume-form" class="music-volume-form music-separated">
+              <label for="music-volume">Lautstärke in %<div class="music-volume-control"><input id="music-volume-range" type="range" min="0" max="100" value="50" aria-label="Musik-Bot-Lautstärkeregler"><input name="volume" id="music-volume" type="number" min="0" max="100" required value="50"></div></label><button type="submit">Lautstärke setzen</button>
             </form>
           </fieldset>
+          </div>
         </section>
-        <section class="panel music-box" aria-labelledby="music-queue-title">
+        <section class="panel music-box music-queue-box" aria-labelledby="music-queue-title">
           <div class="music-section-head"><h2 id="music-queue-title">Warteschlange</h2><span id="music-queue-count" class="music-muted">0 Titel</span></div>
           <ol id="music-queue"></ol><p id="music-queue-empty" class="music-muted">Die Warteschlange ist leer.</p>
         </section>
-        <section class="panel music-box" aria-labelledby="music-connection-title">
-          <h2 id="music-connection-title">Verbindung</h2>
+        <details class="panel music-box music-settings" id="music-connection-details">
+          <summary id="music-connection-title">Verbindung verwalten</summary>
           <p id="music-client" class="music-muted">Kein Bot gewählt.</p>
           <fieldset id="music-connection" disabled>
             <legend class="music-sr">Bot-Verbindung ändern</legend>
@@ -73,20 +74,25 @@ export async function mount(root, api) {
             <button type="button" id="music-remove" class="music-danger music-separated">Bot trennen</button>
             <small>Trennt den Voice-Client und entfernt seine Warteschlange.</small>
           </fieldset>
-        </section>
+        </details>
       </div>
     </div>`;
   const audioPanel = document.createElement("div");
   while (root.firstChild) audioPanel.append(root.firstChild);
+  const sourcePanel = document.createElement('section'); sourcePanel.className = 'panel music-box music-source-box';
+  sourcePanel.innerHTML = '<div class="music-section-head"><h2>Was möchtest du hören?</h2><span class="music-muted">YouTube · Radio · Datei</span></div>';
+  const sourceForm = audioPanel.querySelector('#music-source-form'); sourceForm.classList.remove('music-separated'); sourcePanel.append(sourceForm);
+  audioPanel.querySelector('.music-main').insertBefore(sourcePanel, audioPanel.querySelector('[aria-labelledby="music-queue-title"]'));
   const videoPanel = document.createElement("div"); videoPanel.hidden = true;
   const modes = document.createElement("div"); modes.className = "music-actions music-mode-nav"; modes.setAttribute("aria-label", "Wiedergabeart");
+  let disposeVideo;
   const audioMode = document.createElement("button"); audioMode.type = "button"; audioMode.textContent = "Audio-Bots"; audioMode.setAttribute("aria-pressed", "true");
-  const videoMode = document.createElement("button"); videoMode.type = "button"; videoMode.textContent = "Video-Bots (Vorschau)"; videoMode.setAttribute("aria-pressed", "false");
-  audioMode.onclick = () => { audioPanel.hidden = false; videoPanel.hidden = true; audioMode.setAttribute("aria-pressed", "true"); videoMode.setAttribute("aria-pressed", "false"); };
+  const videoMode = document.createElement("button"); videoMode.type = "button"; videoMode.textContent = "Video-Bots"; videoMode.setAttribute("aria-pressed", "false");
+  audioMode.onclick = () => { audioPanel.hidden = false; videoPanel.hidden = true; disposeVideo?.setVisible?.(false); audioMode.setAttribute("aria-pressed", "true"); videoMode.setAttribute("aria-pressed", "false"); };
   videoMode.onclick = () => { audioPanel.hidden = true; videoPanel.hidden = false; audioMode.setAttribute("aria-pressed", "false"); videoMode.setAttribute("aria-pressed", "true"); };
   modes.append(audioMode, videoMode); root.append(modes, audioPanel, videoPanel);
-  const disposeVideo = await mountVideo(videoPanel, api);
-  const find = (selector) => root.querySelector(selector);
+  disposeVideo = await mountVideo(videoPanel, api);
+  const find = (selector) => audioPanel.querySelector(selector);
   const text = (selector, value) => {
     find(selector).textContent = value;
   };
@@ -101,6 +107,7 @@ export async function mount(root, api) {
   function locks() {
     find("#music-controls").disabled = busy || !selectedBot()?.connected;
     find("#music-connection").disabled = busy || !selectedBot();
+    for (const input of find('#music-source-form').elements) input.disabled = busy || !selectedBot()?.connected;
     for (const input of find("#music-create").elements)
       input.disabled =
         busy || (input.type === "submit" && !find('[name="channelId"]').value);
@@ -128,8 +135,11 @@ export async function mount(root, api) {
         buttons.set(bot.id, button);
         find("#music-bots").append(button);
       }
-      button.textContent =
-        bot.id + (bot.connected ? " · verbunden" : " · getrennt");
+      if (!button.firstChild) button.innerHTML = '<span class="music-bot-icon" aria-hidden="true">♫</span><span class="music-bot-info"><strong></strong><small></small></span><span class="music-bot-dot"></span>';
+      button.querySelector('strong').textContent = bot.id;
+      button.querySelector('small').textContent = bot.metadata?.title || (bot.connected ? 'Verbunden' : 'Getrennt');
+      button.dataset.connected = String(bot.connected);
+      button.setAttribute('aria-label', bot.id + (bot.connected ? ' · verbunden' : ' · getrennt'));
       button.setAttribute("aria-pressed", String(bot.id === selected));
     }
     text(
@@ -151,6 +161,17 @@ export async function mount(root, api) {
               STOPPED: "Bereit",
             }[bot.phase] || "Bereit";
     text("#music-phase", phase);
+    find('#music-phase').dataset.phase = bot?.phase || 'STOPPED';
+    find('.audio-player').dataset.playing = String(bot?.phase === 'PLAYING' && !bot?.paused);
+    const artwork = find('#music-artwork');
+    const artworkUrl = bot?.metadata?.artworkUrl;
+    const safeArtwork = typeof artworkUrl === 'string' && /^https:\/\//i.test(artworkUrl) ? artworkUrl : '';
+    if (artwork.dataset.source !== safeArtwork) {
+      artwork.dataset.source = safeArtwork; artwork.hidden = true; artwork.removeAttribute('src');
+      if (safeArtwork) { artwork.onload = () => { artwork.hidden = false; }; artwork.onerror = () => { artwork.hidden = true; }; artwork.src = safeArtwork; }
+    }
+    const source = bot?.current || '';
+    text('#music-source-kind', /(?:youtube\.com|youtu\.be)/i.test(source) ? 'YouTube' : /^https?:/i.test(source) ? 'Stream / Radio' : source ? 'Lokale Datei' : 'Audio');
     text(
       "#music-title",
       bot?.metadata?.title ||
@@ -191,8 +212,9 @@ export async function mount(root, api) {
     pause.dataset.action = bot?.paused ? "resume" : "pause";
     pause.textContent = bot?.paused ? "Fortsetzen" : "Pausieren";
     const volume = find("#music-volume");
-    if (!volume.dataset.dirty && document.activeElement !== volume)
-      volume.value = String(bot?.volume ?? 50);
+    if (!volume.dataset.dirty && document.activeElement !== volume && document.activeElement !== find('#music-volume-range')) {
+      volume.value = String(bot?.volume ?? 50); find('#music-volume-range').value = volume.value;
+    }
     const items = bot?.queued || [];
     find("#music-queue").replaceChildren(
       ...items.map((source) => {
@@ -300,6 +322,10 @@ export async function mount(root, api) {
   });
   find("#music-volume").addEventListener("input", (event) => {
     event.target.dataset.dirty = "true";
+    find('#music-volume-range').value = event.target.value;
+  });
+  find('#music-volume-range').addEventListener('input', event => {
+    find('#music-volume').dataset.dirty = 'true'; find('#music-volume').value = event.target.value;
   });
   find("#music-volume-form").addEventListener("submit", (event) => {
     event.preventDefault();
@@ -328,7 +354,7 @@ export async function mount(root, api) {
     try {
       const channels = await api.request("/channels", { signal: abort.signal });
       if (!disposed)
-        for (const select of root.querySelectorAll(
+        for (const select of audioPanel.querySelectorAll(
           'select[name="channelId"]',
         )) {
           for (const channel of channels) {
@@ -367,7 +393,7 @@ export async function mount(root, api) {
     revision++;
     clearTimeout(timer);
     abort.abort();
-    disposeVideo();
+    disposeVideo?.();
     root.replaceChildren();
   };
 }

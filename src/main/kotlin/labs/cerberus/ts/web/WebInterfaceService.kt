@@ -85,7 +85,7 @@ class WebInterfaceService(private val rest: RestService, bundle: Map<String, Web
         }
         private fun assetResponse(asset: WebAsset) = RestResponse(body = asset.bytes, contentType = asset.contentType, headers = mapOf(
             "Cache-Control" to "no-cache", "Referrer-Policy" to "no-referrer",
-            "Content-Security-Policy" to "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"))
+            "Content-Security-Policy" to "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"))
         private fun contentType(path: String) = when(path.substringAfterLast('.').lowercase()) {
             "html" -> "text/html; charset=utf-8"
             "js", "mjs" -> "text/javascript; charset=utf-8"

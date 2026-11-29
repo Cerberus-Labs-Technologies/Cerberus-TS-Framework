@@ -54,6 +54,37 @@ class MusicWebController(private val plugin: MusicPlugin, private val music: Mus
         plugin.removeVideoBot(id)
         mapOf("removed" to true)
     }
+    private fun <T> previewCall(action: () -> T): T = try { action() }
+        catch (e: IllegalArgumentException) { throw RestException(400, e.message ?: "Ungültige Video-Vorschau.") }
+        catch (e: IllegalStateException) { throw RestException(409, e.message ?: "Video-Vorschau ist derzeit nicht verfügbar.") }
+    data class PreviewAnswer(val sdp: String)
+    data class PreviewCandidates(val candidates: List<labs.cerberus.ts.music.PreviewCandidate>)
+    private fun previewOwner(request: labs.cerberus.ts.service.RestRequest): String {
+        val value = request.headers.entries.firstOrNull { it.key.equals("Authorization", true) }?.value?.singleOrNull()
+            ?: throw RestException(401, "Anmeldung erforderlich.")
+        return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)))
+    }
+    @RequestMapping(RequestMethod.POST, "/video/{id}/preview")
+    fun preview(@PathParam("id") id: String, request: labs.cerberus.ts.service.RestRequest) = previewCall {
+        requireVideo(id).preview("preview.open", previewOwner(request))
+    }
+    @RequestMapping(RequestMethod.GET, "/video/{id}/preview/{session}")
+    fun previewPoll(@PathParam("id") id: String, @PathParam("session") session: String, request: labs.cerberus.ts.service.RestRequest) = previewCall {
+        val after = request.queryParameters["after"]?.let { it.singleOrNull()?.toIntOrNull() ?: throw RestException(400, "Ungültiger Vorschau-Kandidatenstand.") } ?: 0
+        requireVideo(id).preview("preview.poll", previewOwner(request), session, after = after)
+    }
+    @RequestMapping(RequestMethod.POST, "/video/{id}/preview/{session}/answer")
+    fun previewAnswer(@PathParam("id") id: String, @PathParam("session") session: String, @RequestBody body: PreviewAnswer, request: labs.cerberus.ts.service.RestRequest) = previewCall {
+        requireVideo(id).preview("preview.answer", previewOwner(request), session, sdp = body.sdp)
+    }
+    @RequestMapping(RequestMethod.POST, "/video/{id}/preview/{session}/candidates")
+    fun previewCandidates(@PathParam("id") id: String, @PathParam("session") session: String, @RequestBody body: PreviewCandidates, request: labs.cerberus.ts.service.RestRequest) = previewCall {
+        requireVideo(id).preview("preview.candidates", previewOwner(request), session, candidates = body.candidates)
+    }
+    @RequestMapping(RequestMethod.DELETE, "/video/{id}/preview/{session}")
+    fun previewClose(@PathParam("id") id: String, @PathParam("session") session: String, request: labs.cerberus.ts.service.RestRequest) = previewCall {
+        requireVideo(id).preview("preview.close", previewOwner(request), session)
+    }
     private fun requireVideo(id: String) = music.video.list().firstOrNull { it.id == id }?.let { music.video.bot(id) }
         ?: throw RestException(404, "Dieser Video-Bot existiert nicht mehr.")
     private fun requireBot(id: String) = music.list().firstOrNull { it.id == id }?.let { music.bot(id) }

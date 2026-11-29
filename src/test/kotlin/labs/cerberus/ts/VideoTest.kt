@@ -50,4 +50,31 @@ class VideoTest {
         assertFalse(bot.status().connected)
         assertFailsWith<IllegalStateException> { bot.action("stop") }
     }
+    @Test fun `preview IPC returns signalling data separately from bot status and validates sizes`() {
+        val node = System.getenv("CERBERUS_TEST_NODE")
+        assumeTrue(!node.isNullOrBlank())
+        val helper = directory.resolve("preview-fixture.mjs")
+        Files.writeString(helper, """
+            import {createInterface} from 'node:readline';
+            const input=createInterface({input:process.stdin});
+            input.on('line',line=>{
+              const b=JSON.parse(line);
+              if(b.action==='close'){input.close();return;}
+              const status={connected:true,phase:'PLAYING',previewViewers:1};
+              if(b.action.startsWith('preview.')){
+                console.log(JSON.stringify({event:'status',status}));
+                console.log(JSON.stringify({requestId:b.requestId,status,result:{session:'00000000-0000-0000-0000-000000000000',offer:'v=0',state:'new',cursor:0,candidates:[]}}));
+              }else console.log(JSON.stringify({requestId:b.requestId,status}));
+            });input.on('close',()=>process.exit(0));
+        """.trimIndent())
+        VideoBot("preview", node!!, helper, emptyMap()).use { bot ->
+            val result = bot.preview("preview.open", "a".repeat(64))
+            assertEquals("v=0", result.offer); assertEquals(0, result.cursor)
+            assertEquals(1, bot.status().previewViewers); assertEquals("preview", bot.status().id)
+            assertFailsWith<IllegalArgumentException> { bot.preview("preview.open", "bad") }
+            assertFailsWith<IllegalArgumentException> { bot.preview("preview.poll", "a".repeat(64), "invalid") }
+            assertFailsWith<IllegalArgumentException> { bot.preview("preview.answer", "a".repeat(64), result.session, sdp="x".repeat(16001)) }
+        }
+    }
+
 }

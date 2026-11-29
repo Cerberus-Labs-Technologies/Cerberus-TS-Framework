@@ -18,6 +18,10 @@ input.on('line', line => {
       if (body.action === 'init' && !publisher) {
         publisher = new VideoPublisher(body.config, status => emit({ event: 'status', status }));
         await publisher.connect();
+      } else if (body.action?.startsWith('preview.')) {
+        if (!publisher || closing) throw new Error('Video-Worker ist nicht verbunden.');
+        const result = await publisher.preview(body);
+        emit({ requestId: body.requestId, result, status: publisher.snapshot() }); return;
       } else if (body.action === 'close') { await close(); input.close(); }
       else {
         if (!publisher || closing) throw new Error('Video-Worker ist nicht verbunden.');

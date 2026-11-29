@@ -235,3 +235,77 @@
 
 .music-mode-nav { margin-bottom: 1.25rem; }
 .music-mode-nav button[aria-pressed="true"] { border-color: var(--accent, #1864e8); color: var(--accent, #1864e8); }
+
+/* Media workspace: one selected bot, one player, a quiet library beside it. */
+[data-plugin-page="music/control"] { --music-border:#e0e5ee; --music-ink:#192334; --music-soft:#f4f6fa; --music-blue:#245be7; color:var(--music-ink); }
+[data-plugin-page="music/control"] .music-mode-nav { display:flex; gap:4px; padding:5px; background:#e9edf4; border-radius:12px; width:fit-content; margin:0 0 24px; }
+[data-plugin-page="music/control"] .music-mode-nav button { border:0; min-width:130px; background:transparent; color:#586579; font-weight:600; }
+[data-plugin-page="music/control"] .music-mode-nav button[aria-pressed="true"] { background:white; color:#1b3c87; box-shadow:0 2px 6px #15234312; }
+[data-plugin-page="music/control"] .music-layout { grid-template-columns:minmax(220px,270px) minmax(0,1fr); gap:24px; }
+[data-plugin-page="music/control"] .panel { border:1px solid var(--music-border); border-radius:16px; background:#fff; box-shadow:0 3px 14px #18243a04; }
+[data-plugin-page="music/control"] .music-sidebar, [data-plugin-page="music/control"] .music-main { gap:20px; }
+[data-plugin-page="music/control"] .music-box { padding:22px; }
+[data-plugin-page="music/control"] h2 { font-size:16px; letter-spacing:-.025em; line-height:1.4; }
+[data-plugin-page="music/control"] .music-eyebrow { display:block; font:500 10px/1.5 'IBM Plex Mono',monospace; letter-spacing:.13em; color:#64748b; margin-bottom:5px; }
+[data-plugin-page="music/control"] .music-player { overflow:hidden; }
+[data-plugin-page="music/control"] .music-player-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:22px 28px; border-bottom:1px solid #edf0f5; }
+[data-plugin-page="music/control"] .music-player-body { padding:24px 28px 28px; }
+[data-plugin-page="music/control"] .music-player h3 { margin-top:5px; font-size:clamp(24px,3vw,36px); letter-spacing:-.035em; line-height:1.2; }
+[data-plugin-page="music/control"] .music-status { background:#f5f7fb; border:0; color:#5a6678; padding:7px 11px; font-weight:500; white-space:nowrap; }
+[data-plugin-page="music/control"] .music-status[data-phase="PLAYING"] { background:#e8f6ef; color:#237451; }
+[data-plugin-page="music/control"] .music-status[data-phase="PAUSED"] { background:#fff4db; color:#8d6416; }
+[data-plugin-page="music/control"] .music-status[data-phase="ERROR"] { background:#fff0f0; color:#a92a35; }
+[data-plugin-page="music/control"] .music-now-playing { display:flex; align-items:center; gap:28px; padding:30px 28px; background:#f7f9fc; }
+[data-plugin-page="music/control"] .music-artwork { width:158px; height:158px; flex-shrink:0; position:relative; border-radius:12px; background:#213c6e; display:grid; place-items:center; overflow:hidden; box-shadow:0 9px 20px #203d6e20; }
+[data-plugin-page="music/control"] .music-artwork img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+[data-plugin-page="music/control"] .music-disc { display:block; border:1px solid #ffffff25; border-radius:50%; width:124px; height:124px; background:repeating-radial-gradient(circle,#182941 0px,#182941 3px,#283e5e 4px,#182941 5px); position:relative; }
+[data-plugin-page="music/control"] .music-disc:after { content:''; position:absolute; inset:43px; border:10px solid #dce6f9; border-radius:50%; background:#294e99; }
+[data-plugin-page="music/control"] .music-track-info { min-width:0; }
+[data-plugin-page="music/control"] .music-track-info p { margin:10px 0; }
+[data-plugin-page="music/control"] .music-source-kind { display:inline-block; font-size:11px; color:#536986; padding:4px 8px; border:1px solid #dce4ef; border-radius:5px; }
+[data-plugin-page="music/control"] .music-transport { display:flex; flex-wrap:wrap; gap:9px; margin-top:20px; }
+[data-plugin-page="music/control"] button { border-radius:9px; font-size:13px; font-weight:500; color:#354158; }
+[data-plugin-page="music/control"] .music-primary { color:white; background:#245be7; border-color:#245be7; }
+[data-plugin-page="music/control"] .music-primary:hover:not(:disabled) { background:#1749ce; }
+[data-plugin-page="music/control"] .music-play-button { min-width:155px; }
+[data-plugin-page="music/control"] .music-counter { font:500 11px/1.4 'IBM Plex Mono',monospace; color:#60718b; background:#eef2f8; padding:4px 8px; border-radius:6px; }
+[data-plugin-page="music/control"] .music-bot-list { gap:7px; margin-top:18px; }
+[data-plugin-page="music/control"] .music-bot { display:flex; align-items:center; gap:10px; padding:12px 10px; border-color:transparent; border-radius:10px; width:100%; }
+[data-plugin-page="music/control"] .music-bot-icon { width:34px; height:36px; display:grid; place-items:center; background:#edf1f8; color:#6a7c98; border-radius:8px; flex-shrink:0; font-size:17px; }
+[data-plugin-page="music/control"] .music-bot[aria-pressed="true"] { background:#edf3ff; border-color:#d3e1ff; color:#234c9f; }
+[data-plugin-page="music/control"] .music-bot[aria-pressed="true"] .music-bot-icon { color:#245be7; background:#dae6ff; }
+[data-plugin-page="music/control"] .music-bot-info { min-width:0; flex:1; }
+[data-plugin-page="music/control"] .music-bot-info strong { display:block; font-size:13px; font-weight:600; }
+[data-plugin-page="music/control"] .music-bot-info small { margin-top:3px; font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:150px; }
+[data-plugin-page="music/control"] .music-bot-dot { width:6px; height:6px; border-radius:50%; background:#b2bdcc; flex-shrink:0; }
+[data-plugin-page="music/control"] .music-bot[data-connected="true"] .music-bot-dot { background:#36a577; }
+[data-plugin-page="music/control"] .music-settings summary { font-size:13px; font-weight:600; cursor:pointer; min-height:24px; }
+[data-plugin-page="music/control"] .music-settings[open] summary { margin-bottom:14px; }
+[data-plugin-page="music/control"] .music-source-details { margin-top:12px; }
+[data-plugin-page="music/control"] .music-source-details summary { font-size:12px; color:#67758b; cursor:pointer; min-height:25px; }
+[data-plugin-page="music/control"] .music-empty { color:#65738a; padding:22px 0 4px; font-size:13px; }
+[data-plugin-page="music/control"] .music-volume-form { display:flex; align-items:end; flex-wrap:wrap; gap:16px; margin-top:24px; }
+[data-plugin-page="music/control"] .music-volume-form label { flex:1; min-width:160px; font-size:12px; color:#63718a; }
+[data-plugin-page="music/control"] .music-volume-control { display:flex; align-items:center; gap:12px; }
+[data-plugin-page="music/control"] .music-volume-control input[type="range"] { height:44px; border:0; accent-color:#245be7; padding:0; background:transparent; cursor:pointer; }
+[data-plugin-page="music/control"] .music-volume-control input[type="number"] { width:76px; flex-shrink:0; text-align:center; }
+[data-plugin-page="music/control"] .music-queue-box ol { list-style:none; padding:0; counter-reset:queue; }
+[data-plugin-page="music/control"] .music-queue-box li { display:flex; align-items:center; gap:14px; border-bottom:1px solid #edf0f5; padding:16px 0; font-size:13px; }
+[data-plugin-page="music/control"] .music-queue-box li:before { counter-increment:queue; content:counter(queue,decimal-leading-zero); font:11px 'IBM Plex Mono',monospace; color:#8996ac; flex-shrink:0; }
+[data-plugin-page="music/control"] .music-notice { padding:10px 14px; background:#edf6f1; color:#316a4f; border-radius:8px; font-size:12px; margin:0; }
+[data-plugin-page="music/control"] .video-stage { aspect-ratio:16/9; background:#111a29; position:relative; display:grid; place-items:center; overflow:hidden; }
+[data-plugin-page="music/control"] .video-stage video { width:100%; height:100%; position:absolute; inset:0; object-fit:contain; background:#111a29; }
+[data-plugin-page="music/control"] .video-stage-empty { position:relative; z-index:1; color:#dde5f3; text-align:center; padding:20px; }
+[data-plugin-page="music/control"] .video-stage-empty strong { display:block; font-size:20px; font-weight:500; margin-top:16px; letter-spacing:-.02em; }
+[data-plugin-page="music/control"] .video-stage-empty p { font-size:12px; color:#96a6c1; margin-top:8px; }
+[data-plugin-page="music/control"] .video-screen-symbol { border:1px solid #ffffff25; border-radius:16px; display:grid; place-items:center; width:64px; height:50px; margin:auto; font-size:21px; color:#a0b8e3; }
+[data-plugin-page="music/control"] .video-live-badge { display:none; position:absolute; top:14px; left:14px; padding:5px 8px; background:#152235bf; color:#f1f6ff; border-radius:5px; font:10px 'IBM Plex Mono',monospace; letter-spacing:.12em; }
+[data-plugin-page="music/control"] .video-player[data-preview="live"] .video-stage-empty { display:none; }
+[data-plugin-page="music/control"] .video-player[data-preview="live"] .video-live-badge { display:block; }
+[data-plugin-page="music/control"] .video-player[data-preview="connecting"] .video-stage-empty p { opacity:.5; }
+[data-plugin-page="music/control"] .video-preview-toolbar { padding:12px 20px; background:#f5f7fb; border-bottom:1px solid #e6ebf3; }
+[data-plugin-page="music/control"] .video-preview-toolbar p { font-size:11px; color:#687891; margin:0; }
+[data-plugin-page="music/control"] .video-preview-toolbar .music-actions { gap:7px; margin-top:10px; }
+[data-plugin-page="music/control"] .video-preview-toolbar button { padding:7px 11px; font-size:11px; }
+@media(max-width:1050px) { [data-plugin-page="music/control"] .music-layout { grid-template-columns:minmax(0,1fr); } [data-plugin-page="music/control"] .music-sidebar { grid-template-columns:repeat(2,minmax(0,1fr)); } [data-plugin-page="music/control"] .music-sidebar .music-library { grid-column:1/-1; } }
+@media(max-width:640px) { [data-plugin-page="music/control"] .music-sidebar { grid-template-columns:minmax(0,1fr); } [data-plugin-page="music/control"] .music-player-head,[data-plugin-page="music/control"] .music-player-body { padding:20px; } [data-plugin-page="music/control"] .music-now-playing { padding:22px 20px; gap:18px; } [data-plugin-page="music/control"] .music-artwork { width:95px; height:110px; } [data-plugin-page="music/control"] .music-disc { width:84px; height:84px; } [data-plugin-page="music/control"] .music-disc:after { inset:28px; border-width:8px; } [data-plugin-page="music/control"] .music-transport { flex-direction:column; } [data-plugin-page="music/control"] .music-transport button { width:100%; } [data-plugin-page="music/control"] .music-volume-form { align-items:stretch; gap:10px; } [data-plugin-page="music/control"] .music-volume-form button { width:100%; } [data-plugin-page="music/control"] .music-mode-nav { width:100%; flex-direction:row; } [data-plugin-page="music/control"] .music-mode-nav button { flex:1; min-width:0; } [data-plugin-page="music/control"] .video-stage-empty strong { font-size:16px; } [data-plugin-page="music/control"] .video-stage-empty p { font-size:11px; } }

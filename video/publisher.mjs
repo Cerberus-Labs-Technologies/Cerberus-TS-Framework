@@ -5,6 +5,7 @@ import { RTCPeerConnection, RTCRtpCodecParameters, MediaStreamTrack, MediaStream
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolveSource, MediaEncoder } from './media.mjs';
 import { MediaToolError } from './tool-errors.mjs';
+import { PreviewSessions } from './preview.mjs';
 
 export function peerConfig(config) {
   return {
@@ -46,7 +47,7 @@ export function canWatch(client, viewerId, channelId, count, limit) {
 export class VideoPublisher {
   constructor(config, emit) {
     this.config = config; this.emit = emit; this.queue = []; this.active = null; this.generation = 0; this.closed = false;
-    this.state = { connected: false, clientId: 0, channelId: config.channelId, current: null, title: null, phase: 'STOPPED', paused: false, volume: 25, queued: [], viewers: 0, streamId: null, error: null, viewerError: null };
+    this.state = { connected: false, clientId: 0, channelId: config.channelId, current: null, title: null, phase: 'STOPPED', paused: false, volume: 25, queued: [], viewers: 0, previewViewers: 0, streamId: null, error: null, viewerError: null };
   }
   snapshot() { return { ...this.state, queued: [...this.queue] }; }
   changed() { this.emit(this.snapshot()); }
@@ -110,6 +111,12 @@ export class VideoPublisher {
   next() {
     if (this.closed || this.active || !this.queue.length || !this.state.connected) return;
     const active = { generation: ++this.generation, abort: new AbortController(), peers: new Map(), counters: { video: 0, audio: 0 } };
+    active.previews = new PreviewSessions(() => {
+      const pc = new RTCPeerConnection(peerConfig(this.config));
+      return { pc, ...addMediaTracks(pc) };
+    }, sdp => publicOffer(sdp, this.config.publicAddress), () => {
+      if (this.active === active) { this.state.previewViewers = active.previews.connected(); this.changed(); }
+    });
     this.active = active;
     this.state.current = this.queue.shift(); this.state.title = null; this.state.phase = 'LOADING'; this.state.paused = false; this.state.error = null; this.state.viewerError = null; this.changed();
     void this.load(active, this.state.current).catch(async error => {
@@ -131,6 +138,7 @@ export class VideoPublisher {
       if (active.counters.video && active.counters.audio) first();
       if (this.state.paused) return;
       for (const entry of active.peers.values()) if (entry.pc.connectionState === 'connected') entry[kind].writeRtp(packet);
+      active.previews.write(kind, packet);
     }, ok => {
       if (this.active !== active) return;
       if (!ok) { first(); void this.fail('Video-Decoder abgebrochen. Quelle und FFmpeg prüfen.'); }
@@ -150,6 +158,20 @@ export class VideoPublisher {
     this.state.streamId = active.stream.id; this.state.phase = 'PLAYING'; this.changed();
     // Metadata is best effort; playback must not depend on this permission.
     void updateClient(this.client, { description: `Cerberus Video · ${media.title}`.slice(0, 500) }).catch(() => {});
+  }
+  async preview(body) {
+    const active = this.active;
+    if (!active?.previews || !active.stream) throw new Error('Video-Vorschau ist erst bei laufender Wiedergabe verfügbar.');
+    switch (body.action) {
+      case 'preview.open':
+        if (this.state.paused) throw new Error('Video-Vorschau: Wiedergabe zuerst fortsetzen.');
+        return active.previews.open(body.owner);
+      case 'preview.poll': return active.previews.poll(body.owner, body.session, body.after);
+      case 'preview.answer': return active.previews.answer(body.owner, body.session, body.sdp);
+      case 'preview.candidates': return active.previews.candidates(body.owner, body.session, body.candidates);
+      case 'preview.close': return active.previews.disconnect(body.owner, body.session);
+      default: throw new Error('Video-Vorschau: unbekannte Aktion.');
+    }
   }
   async accept(active, request) {
     const id = request.viewer.clientId;
@@ -191,9 +213,10 @@ export class VideoPublisher {
   count(active) { if (this.active === active) { this.state.viewers = [...active.peers.values()].filter(e => e.pc.connectionState === 'connected').length; this.changed(); } }
   async cancel() {
     const active = this.active; this.active = null; ++this.generation;
-    this.state.current = null; this.state.title = null; this.state.streamId = null; this.state.viewers = 0; this.state.paused = false; this.state.phase = 'STOPPED';
+    this.state.current = null; this.state.title = null; this.state.streamId = null; this.state.viewers = 0; this.state.previewViewers = 0; this.state.paused = false; this.state.phase = 'STOPPED';
     if (!active) return;
     active.abort.abort(); active.ready?.();
+    await active.previews?.close();
     await Promise.allSettled([...active.peers.values()].map(e => e.close()));
     await active.encoder?.close();
     await active.stream?.stop().catch(() => {});

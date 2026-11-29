@@ -148,6 +148,12 @@ try {
     await expect(page.locator("#music-queue li")).toHaveText(["ui-test.wav"]);
     assert.equal((await api("/bots"))[0].paused, true);
   });
+  await fs.mkdir('shots', {recursive:true});
+  for (const width of [1440,390]) {
+    await page.setViewportSize({width,height:1000});
+    await page.screenshot({path:`shots/player-audio-${width}.png`,fullPage:true});
+  }
+  await page.setViewportSize({width:1440,height:900});
   await check(
     "polling preserves unfinished input and keyboard focus",
     async () => {
@@ -171,6 +177,7 @@ try {
       await page.getByLabel("Lautstärke in %", { exact: true }).fill("25");
       await click("Lautstärke setzen");
       assert.equal((await api("/bots"))[0].volume, 25);
+      if ((await page.locator('#music-connection-details').getAttribute('open')) === null) await page.locator('#music-connection-details summary').click();
       await page.getByLabel("Ziel-Channel", { exact: true }).selectOption("3");
       await click("In Channel verschieben");
       await expect(page.locator("#music-notice")).toHaveText(
@@ -243,6 +250,7 @@ try {
   await check(
     "disconnect selected bot removes its actual voice connection",
     async () => {
+      if ((await page.locator('#music-connection-details').getAttribute('open')) === null) await page.locator('#music-connection-details summary').click();
       await click("Bot trennen");
       await expect(page.locator("#music-empty")).toBeVisible();
       assert.deepEqual(await api("/bots"), []);

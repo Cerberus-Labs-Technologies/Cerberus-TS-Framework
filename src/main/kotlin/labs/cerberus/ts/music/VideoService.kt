@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicLong
 /** Optional media worker, isolated from the Query connection and existing audio bots. */
 data class VideoStatus(val id: String, val connected: Boolean = false, val clientId: Int = 0, val channelId: Int = 0,
     val current: String? = null, val title: String? = null, val phase: String = "STOPPED", val paused: Boolean = false,
-    val volume: Int = 25, val queued: List<String> = emptyList(), val viewers: Int = 0, val streamId: String? = null,
+    val volume: Int = 25, val queued: List<String> = emptyList(), val viewers: Int = 0, val previewViewers: Int = 0, val streamId: String? = null,
     val error: String? = null, val viewerError: String? = null)
 
 class VideoService(private val directory: Path, private val config: MusicConfig) : AutoCloseable {
@@ -64,12 +64,17 @@ class VideoService(private val directory: Path, private val config: MusicConfig)
     }
 }
 
+data class VideoPreview(val session: String? = null, val offer: String? = null, val state: String? = null,
+    val cursor: Int = 0, val candidates: List<PreviewCandidate> = emptyList(), val accepted: Boolean? = null, val closed: Boolean? = null)
+
+data class PreviewCandidate(val candidate: String, val sdpMid: String? = null, val sdpMLineIndex: Int? = null)
+
 internal class VideoWorkerException(message: String) : IllegalStateException(message)
 
 class VideoBot internal constructor(val id: String, node: String, helper: Path, config: Map<String, Any?>) : AutoCloseable {
     private val mapper = jacksonObjectMapper()
     private val counter = AtomicLong()
-    private val pending = ConcurrentHashMap<Long, CompletableFuture<VideoStatus>>()
+    private val pending = ConcurrentHashMap<Long, CompletableFuture<com.fasterxml.jackson.databind.JsonNode>>()
     private val outputLock = Any()
     private val process = ProcessBuilder(node, helper.toString()).redirectError(ProcessBuilder.Redirect.DISCARD).start()
     private val output = process.outputStream.bufferedWriter()
@@ -89,7 +94,8 @@ class VideoBot internal constructor(val id: String, node: String, helper: Path, 
                         val error = json.path("error").asText().take(200)
                         request?.completeExceptionally(VideoWorkerException(error))
                         if (json.path("event").asText() == "fatal") current = current.copy(phase = "ERROR", error = error)
-                    } else if (status != null) request?.complete(status)
+                    } else if (json.has("result")) request?.complete(json.get("result"))
+                    else if (status != null) request?.complete(json.get("status"))
                 }
             }
         } catch (_: Exception) { /* Report a fixed message; tool output may contain source credentials. */ }
@@ -109,12 +115,20 @@ class VideoBot internal constructor(val id: String, node: String, helper: Path, 
         if (action in setOf("play", "enqueue")) require(!source.isNullOrBlank() && source.length <= 8192 && source.none { it == '\u0000' || it == '\r' || it == '\n' }) { "Ungültige Videoquelle." }
         if (action == "volume") require(volume != null && volume in 0..100) { "Lautstärke: 0 bis 100." }
         if (action == "move") require(channelId != null && channelId > 0) { "Ungültiger Channel." }
-        return request(mapOf("action" to action, "source" to source, "volume" to volume, "channelId" to channelId, "channelPassword" to channelPassword))
+        request(mapOf("action" to action, "source" to source, "volume" to volume, "channelId" to channelId, "channelPassword" to channelPassword))
+        return current
     }
-    private fun request(body: Map<String, Any?>, timeout: Long = 15): VideoStatus {
+    fun preview(action: String, owner: String, session: String? = null, sdp: String? = null, candidates: List<PreviewCandidate>? = null, after: Int = 0): VideoPreview {
+        require(action in setOf("preview.open", "preview.poll", "preview.answer", "preview.candidates", "preview.close"))
+        require(owner.matches(Regex("[a-f0-9]{64}")))
+        if (action != "preview.open") require(session != null && session.matches(Regex("[a-f0-9-]{36}"))) { "Ungültige Video-Vorschau." }
+        require(after in 0..64 && (sdp == null || sdp.length <= 16000 && sdp.none { it.code < 32 && it !in setOf('\r', '\n', '\t') }) && (candidates == null || candidates.size <= 16 && candidates.sumOf { it.candidate.length } <= 8192 && candidates.all { it.candidate.length <= 2048 })) { "Ungültige Video-Vorschaudaten." }
+        return mapper.treeToValue(request(mapOf("action" to action, "owner" to owner, "session" to session, "sdp" to sdp, "candidates" to candidates, "after" to after)), VideoPreview::class.java)
+    }
+    private fun request(body: Map<String, Any?>, timeout: Long = 15): com.fasterxml.jackson.databind.JsonNode {
         check(!closed && process.isAlive) { "Video-Worker ist getrennt." }
         val number = counter.incrementAndGet()
-        val result = CompletableFuture<VideoStatus>(); pending[number] = result
+        val result = CompletableFuture<com.fasterxml.jackson.databind.JsonNode>(); pending[number] = result
         try {
             synchronized(outputLock) { output.write(mapper.writeValueAsString(body + ("requestId" to number))); output.newLine(); output.flush() }
             return result.get(timeout, TimeUnit.SECONDS)

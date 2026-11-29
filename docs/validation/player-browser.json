@@ -1,0 +1,70 @@
+{
+  "mode": "local-real-media-fixture",
+  "checks": [
+    {
+      "name": "connect video bot through real Kotlin HTTP and production media worker",
+      "passed": true
+    },
+    {
+      "name": "current title matches actual playback",
+      "passed": true
+    },
+    {
+      "name": "read-only token cannot create a preview",
+      "passed": true
+    },
+    {
+      "name": "preview renders real frames from the bot encoder",
+      "passed": true
+    },
+    {
+      "name": "preview sound is opt-in and contains decoded audio",
+      "passed": true
+    },
+    {
+      "name": "fullscreen opens and returns to the player",
+      "passed": true
+    },
+    {
+      "name": "connected preview survives the connection deadline",
+      "passed": true
+    },
+    {
+      "name": "server pause freezes preview and resume advances it",
+      "passed": true
+    },
+    {
+      "name": "polling preserves unfinished source and focus",
+      "passed": true
+    },
+    {
+      "name": "player fits 1440px",
+      "passed": true
+    },
+    {
+      "name": "player fits 1024px",
+      "passed": true
+    },
+    {
+      "name": "player fits 768px",
+      "passed": true
+    },
+    {
+      "name": "player fits 390px",
+      "passed": true
+    },
+    {
+      "name": "skip closes stale preview and shows the new title",
+      "passed": true
+    },
+    {
+      "name": "preview reopens and server stop clears media",
+      "passed": true
+    },
+    {
+      "name": "no uncaught browser errors",
+      "passed": true
+    }
+  ],
+  "errors": []
+}
