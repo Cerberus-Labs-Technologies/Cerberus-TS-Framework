@@ -73,6 +73,49 @@ class WebAuthTest {
             assertEquals(401, f.request("GET", "/api/web/status").statusCode())
         }
     }
+    @Test fun `setup accepts copied console output and wrapping without changing meaningful code characters`() {
+        val copies: List<(String) -> String> = listOf(
+            { "  $it\r\n" },
+            { "Einrichtungscode (15 Minuten gültig): $it" },
+            { "\u001B[32mEinrichtungscode (15 Minuten gültig): \u001B[0m$it\u001B[0m" },
+            { "\uFEFF\u200B\u00A0${it.take(20)}\r\n${it.drop(20)}\u2060\u00A0" }
+        )
+        copies.forEachIndexed { index, copy ->
+            val accounts = WebAccounts(directory.resolve("copy-$index.json"), null)
+            val code = accounts.setupCode()
+            val user = accounts.register("Owner", password, copy(code))
+            assertEquals(WebAccounts.Role.ADMIN, user.role)
+            assertFalse(accounts.setupRequired())
+        }
+        Fixture().use { f ->
+            val code = f.accounts.setupCode()
+            for (invalid in listOf("other output: $code", "$code extra", "$code$code",
+                (if (code[0] == 'X') "Y" else "X") + code.drop(1))) {
+                assertEquals(403, f.register("Owner", invalid).statusCode())
+            }
+            assertEquals(201, f.register("Owner", "\u200B Einrichtungscode (15 Minuten gültig): $code \uFEFF").statusCode())
+        }
+    }
+    @Test fun `setup explains missing expired and superseded codes without allowing them`() {
+        val beforeRestart = Fixture().use { f ->
+            val missing = f.register("Owner", "x".repeat(43))
+            assertEquals(403, missing.statusCode()); assertContains(missing.body(), "Kein Einrichtungscode aktiv")
+            val expired = f.accounts.setupCode()
+            f.clock.time = f.clock.time.plusSeconds(900)
+            val response = f.register("Owner", expired)
+            assertEquals(403, response.statusCode()); assertContains(response.body(), "abgelaufen")
+            val superseded = f.accounts.setupCode()
+            val current = f.accounts.setupCode()
+            val mismatch = f.register("Owner", superseded)
+            assertEquals(403, mismatch.statusCode()); assertContains(mismatch.body(), "zuletzt mit web-setup")
+            current
+        }
+        Fixture().use { f ->
+            val response = f.register("Owner", beforeRestart)
+            assertEquals(403, response.statusCode()); assertContains(response.body(), "Framework-Neustart")
+            assertEquals(201, f.register("Owner", f.accounts.setupCode()).statusCode())
+        }
+    }
     @Test fun `persistent sessions survive reload and new services while only salted hashes reach disk`() {
         val login = Fixture().use { f ->
             val login = f.setup()

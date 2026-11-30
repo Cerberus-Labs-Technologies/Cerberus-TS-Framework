@@ -2,6 +2,8 @@
 
 ## 2.0.0-SNAPSHOT
 
+- Admin-Einrichtung akzeptiert kopierte Konsolenzeilen einschließlich Umbrüchen und unsichtbaren Kopierzeichen. Konkrete Hinweise bei abgelaufenen oder nach Neustart fehlenden Codes; automatische Textkorrektur im Codefeld deaktiviert.
+
 - Web-Benutzerkonten mit Registrierung, einmaliger Admin-Einrichtung über `web-setup`, Admin-Freigabe und Rollen. HttpOnly-Cookie-Sitzungen erhalten die Anmeldung bei Reload und Neustart; Passwortänderung, Konto-Deaktivierung, CSRF- und Herkunftsprüfungen, Argon2id und begrenzte Anmeldeversuche. Bestehende Bearer-APIs bleiben kompatibel.
 
 - Audio- und Videobots wahlweise temporär oder permanent: gespeicherte Profile mit Channel, Lautstärke und eigener Startquelle; automatischer Start, nachträglicher Wechsel, sichtbare Fehler und erneutes Verbinden im Webinterface.

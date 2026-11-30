@@ -190,12 +190,18 @@ export function AuthPage({
                     id="setup-code"
                     required
                     autoComplete="off"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={code}
-                    onChange={(event) => setCode(event.target.value.trim())}
+                    onChange={(event) => setCode(event.target.value)}
                   />
                   <p className="admin-help">
                     In der Pelikan-/Framework-Konsole einmalig{" "}
-                    <code>web-setup</code> eingeben. Der Code gilt 15 Minuten.
+                    <code>web-setup</code> eingeben und die Ausgabe kopieren.
+                    Der jeweils neueste Code gilt 15 Minuten, bis zum nächsten
+                    Framework-Neustart. Die vollständige Ausgabezeile ist auch
+                    erlaubt.
                   </p>
                 </div>
               )}

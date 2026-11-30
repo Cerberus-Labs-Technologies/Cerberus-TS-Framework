@@ -8,8 +8,8 @@ Die geladene Standardkonfiguration aktiviert die Oberfläche auf `127.0.0.1:2487
 
 ### Benutzerkonten einrichten
 
-1. In der lokalen Framework- oder Pelikan-Konsole einmalig **`web-setup`** eingeben. Der Einrichtungscode gilt 15 Minuten und lässt sich nur erstellen, solange noch kein Web-Konto existiert.
-2. Die Oberfläche öffnen und unter **Admin-Konto einrichten** Benutzername, Passwort (mindestens 12 Zeichen), Passwortwiederholung und Einrichtungscode eingeben. Dieses Konto erhält Administratorrechte. Der Code wird verbraucht.
+1. In der lokalen Framework- oder Pelikan-Konsole einmalig **`web-setup`** eingeben. Der Einrichtungscode gilt 15 Minuten und lässt sich nur erstellen, solange noch kein Web-Konto existiert. Jedes erneute `web-setup` ersetzt den vorherigen Code; nach einem Framework-Neustart ist ebenfalls ein neuer Code nötig.
+2. Die Oberfläche öffnen und unter **Admin-Konto einrichten** Benutzername, Passwort (mindestens 12 Zeichen), Passwortwiederholung und Einrichtungscode eingeben. Der reine Code oder die vollständige Zeile `Einrichtungscode (15 Minuten gültig): …` kann kopiert werden; Leerzeichen, Umbrüche, Konsolenfarben und unsichtbare Kopierzeichen werden ignoriert. Groß-/Kleinschreibung und alle eigentlichen Codezeichen bleiben relevant. Dieses Konto erhält Administratorrechte. Der Code wird verbraucht. Fehlermeldungen unterscheiden fehlende, abgelaufene und nicht übereinstimmende Codes.
 3. Danach mit Benutzername und Passwort anmelden. **Angemeldet bleiben** ist standardmäßig aktiv und speichert eine Sitzung für maximal 30 Tage. Neuladen und Framework-Neustarts erhalten diese Anmeldung. Ohne diese Auswahl gilt eine Browser-Sitzung mit höchstens zwölf Stunden Laufzeit.
 
 Weitere Nutzer können **Noch kein Konto? Registrieren** auswählen. Neue Konten warten auf Freigabe und haben vorher keinen API-Zugriff. Unter **Benutzer & Konto** können Administratoren sie aktivieren, ihre Rolle setzen, deaktivieren oder löschen. Es gibt folgende Rollen:

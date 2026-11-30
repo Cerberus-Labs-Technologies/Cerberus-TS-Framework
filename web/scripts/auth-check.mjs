@@ -92,7 +92,11 @@ try {
         .fill(password);
       await admin
         .getByLabel("Einrichtungscode", { exact: true })
-        .fill(meta.setup);
+        .fill(
+          "\u200B Einrichtungscode (15 Minuten gültig): " +
+            meta.setup +
+            "\uFEFF",
+        );
       await admin
         .getByRole("button", { name: "Admin-Konto erstellen", exact: true })
         .click();

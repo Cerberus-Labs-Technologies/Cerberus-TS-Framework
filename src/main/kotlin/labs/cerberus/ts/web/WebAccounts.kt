@@ -95,8 +95,15 @@ class WebAccounts(private val file: Path, publicUrl: String? = System.getenv("CE
     private fun validateRegistration(username: String, code: String?) {
         if (state.accounts.size >= 256) throw RestException(409, "Maximale Anzahl von Web-Konten erreicht.")
         if (state.accounts.any { canonical(it.user.username) == canonical(username) }) throw RestException(409, "Dieser Benutzername ist bereits vergeben.")
-        if (setupRequired() && (code == null || setupExpires <= now() || setupHash == null || !equal(digest(code), setupHash!!)))
-            throw RestException(403, "Gültigen Einrichtungscode aus der Konsole eingeben (web-setup).")
+        if (setupRequired()) {
+            val expected = setupHash ?: throw RestException(403,
+                "Kein Einrichtungscode aktiv. In der Konsole web-setup eingeben; nach einem Framework-Neustart ist ein neuer Code nötig.")
+            if (setupExpires <= now()) throw RestException(403,
+                "Der Einrichtungscode ist abgelaufen. In der Konsole mit web-setup einen neuen Code erstellen.")
+            val supplied = code?.let(::normalizeSetupCode)
+            if (supplied == null || !equal(digest(supplied), expected)) throw RestException(403,
+                "Der Einrichtungscode stimmt nicht überein. Den zuletzt mit web-setup erzeugten Code aus dieser Framework-Konsole kopieren (Groß-/Kleinschreibung beachten).")
+        }
     }
     fun login(username: String, value: String, persistent: Boolean): Login {
         val name = runCatching { canonical(username) }.getOrNull()
@@ -190,6 +197,14 @@ class WebAccounts(private val file: Path, publicUrl: String? = System.getenv("CE
     }
     companion object {
         const val COOKIE = "cerberus_session"
+        // Console selection can include its label, terminal colours, wrapped lines or invisible clipboard marks.
+        // Preserve every meaningful character (including case, '-' and '_'); never extract a code from arbitrary text.
+        private fun normalizeSetupCode(value: String): String? {
+            val code = value.replace(Regex("\u001B\\[[0-9;]*m"), "")
+                .filterNot { it.isWhitespace() || Character.isSpaceChar(it) || Character.getType(it) == Character.FORMAT.toInt() }
+                .removePrefix("Einrichtungscode(15Minutengültig):")
+            return code.takeIf { it.matches(Regex("[A-Za-z0-9_-]{43}")) }
+        }
         internal fun origin(value: String): String? {
             val uri = runCatching { java.net.URI(value) }.getOrNull() ?: return null
             val scheme = uri.scheme?.lowercase(Locale.ROOT)
