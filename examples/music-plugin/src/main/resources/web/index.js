@@ -1,3 +1,4 @@
+import { mountPersistence } from "./persistence.js";
 import { mountVideo } from "./video.js";
 
 export async function mount(root, api) {
@@ -71,7 +72,7 @@ export async function mount(root, api) {
               <label>Passwort des Ziel-Channels <span class="music-muted">(optional)</span><input name="channelPassword" type="password" autocomplete="off"></label>
               <button type="submit">In Channel verschieben</button>
             </form>
-            <button type="button" id="music-remove" class="music-danger music-separated">Bot trennen</button>
+            <button type="button" id="music-remove" class="music-danger music-separated">Bot entfernen</button>
             <small>Trennt den Voice-Client und entfernt seine Warteschlange.</small>
           </fieldset>
         </details>
@@ -104,7 +105,9 @@ export async function mount(root, api) {
   function selectedBot() {
     return bots.find((bot) => bot.id === selected);
   }
+  let persistence;
   function locks() {
+    persistence?.render(selectedBot(), busy);
     find("#music-controls").disabled = busy || !selectedBot()?.connected;
     find("#music-connection").disabled = busy || !selectedBot();
     for (const input of find('#music-source-form').elements) input.disabled = busy || !selectedBot()?.connected;
@@ -137,7 +140,7 @@ export async function mount(root, api) {
       }
       if (!button.firstChild) button.innerHTML = '<span class="music-bot-icon" aria-hidden="true">♫</span><span class="music-bot-info"><strong></strong><small></small></span><span class="music-bot-dot"></span>';
       button.querySelector('strong').textContent = bot.id;
-      button.querySelector('small').textContent = bot.metadata?.title || (bot.connected ? 'Verbunden' : 'Getrennt');
+      button.querySelector('small').textContent = (bot.permanent ? 'Permanent · ' : 'Temporär · ') + (bot.metadata?.title || (bot.connected ? 'Verbunden' : 'Getrennt'));
       button.dataset.connected = String(bot.connected);
       button.setAttribute('aria-label', bot.id + (bot.connected ? ' · verbunden' : ' · getrennt'));
       button.setAttribute("aria-pressed", String(bot.id === selected));
@@ -193,7 +196,7 @@ export async function mount(root, api) {
     text(
       "#music-client",
       bot
-        ? `Bot ${bot.id} · Client-ID ${bot.clientId} · ${bot.connected ? "Verbunden" : "Getrennt"} · ${bot.volume} % Lautstärke`
+        ? `Bot ${bot.id} · Client-ID ${bot.clientId} · Channel ${bot.channelId} · ${bot.connected ? "Verbunden" : "Getrennt"} · ${bot.volume} % Lautstärke`
         : "Kein Bot gewählt.",
     );
     for (const [selector, error] of [
@@ -266,6 +269,7 @@ export async function mount(root, api) {
       if (body?.action === "move")
         find('#music-move-form [name="channelPassword"]').value = "";
       text("#music-notice", message);
+      if (path.endsWith("/settings")) persistence.saved();
       api.notify(message, "success");
       await refresh();
     } catch (error) {
@@ -283,6 +287,7 @@ export async function mount(root, api) {
   const botPath = () => `/bots/${encodeURIComponent(selected)}`;
   const action = (body, message) =>
     write(`${botPath()}/actions`, body, message);
+  persistence = mountPersistence(audioPanel, "music", write, action);
   find("#music-create").addEventListener("submit", (event) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -293,6 +298,7 @@ export async function mount(root, api) {
         nickname: data.get("nickname"),
         channelId: Number(data.get("channelId")),
         channelPassword: data.get("channelPassword") || null,
+        ...persistence.create(data),
       },
       "Musik-Bot verbunden.",
     );
@@ -343,11 +349,11 @@ export async function mount(root, api) {
         channelId: Number(data.get("channelId")),
         channelPassword: data.get("channelPassword") || null,
       },
-      "Musik-Bot verschoben.",
+      "Bot-Channel aktualisiert.",
     );
   });
   find("#music-remove").addEventListener("click", () => {
-    void write(botPath(), undefined, "Musik-Bot getrennt.", "DELETE");
+    void write(botPath(), undefined, "Musik-Bot und gespeichertes Profil entfernt.", "DELETE");
   });
   try {
     await refresh();

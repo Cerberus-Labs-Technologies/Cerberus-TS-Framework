@@ -3,6 +3,8 @@ package example
 import labs.cerberus.ts.plugin.JavaPlugin
 import labs.cerberus.ts.music.MusicService
 import labs.cerberus.ts.music.MusicStatus
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.fasterxml.jackson.databind.node.ObjectNode
 import java.util.concurrent.*
 import labs.cerberus.ts.rest.RestException
 import labs.cerberus.ts.web.WebPage
@@ -16,7 +18,11 @@ class MusicPlugin : JavaPlugin() {
     private val ownedVideoBots = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val ownedBots = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val worker = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("cerberus-music-commands").factory())
+    private lateinit var profiles: BotProfiles
+    private val restoreErrors = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, String>()
+    private val mapper = jacksonObjectMapper()
     override fun onEnable() {
+        profiles = BotProfiles(dataFolder.toPath().resolve("bots.json"))
         val music = getService(MusicService::class.java)
         getCommand("music")!!.setExecutor { sender, _, _, args ->
             if (args.isEmpty()) return@setExecutor false
@@ -44,8 +50,8 @@ class MusicPlugin : JavaPlugin() {
                             "resume" -> { music.bot(argument(1)).resume(); sender.sendMessage("Wiedergabe fortgesetzt.") }
                             "skip" -> { music.bot(argument(1)).skip(); sender.sendMessage("Titel übersprungen.") }
                             "stop" -> { music.bot(argument(1)).stop(); sender.sendMessage("Wiedergabe gestoppt und Warteschlange geleert.") }
-                            "volume" -> { music.bot(argument(1)).volume(integer(2)); sender.sendMessage("Lautstärke: ${integer(2)} %.") }
-                            "move" -> { music.bot(argument(1)).move(integer(2)); sender.sendMessage("Musik-Bot verschoben.") }
+                            "volume" -> { perform("audio", argument(1), "volume", volume = integer(2)); sender.sendMessage("Lautstärke: ${integer(2)} %.") }
+                            "move" -> { perform("audio", argument(1), "move", channelId = integer(2)); sender.sendMessage("Musik-Bot verschoben.") }
                             "status", "queue" -> sender.sendMessage(describe(music.bot(argument(1)).status()))
                             "remove" -> { removeBot(argument(1)); sender.sendMessage("Musik-Bot getrennt.") }
                             else -> sender.sendMessage("Unbekannter Musik-Befehl. Siehe !music help")
@@ -61,7 +67,20 @@ class MusicPlugin : JavaPlugin() {
         if (server.web.isAvailable) {
             server.web.registerController(MusicWebController(this, music))
             server.web.registerPage(WebPage("control", "Musik-Bots", "Musik abspielen, Bots verbinden und Warteschlangen verwalten.", "index.js", "style.css", 50),
-                mapOf("index.js" to "web/index.js", "style.css" to "web/style.css", "video.js" to "web/video.js", "preview.js" to "web/preview.js"))
+                mapOf("index.js" to "web/index.js", "style.css" to "web/style.css", "video.js" to "web/video.js", "preview.js" to "web/preview.js", "persistence.js" to "web/persistence.js"))
+        }
+        if (profiles.list().isNotEmpty()) {
+            busy.set(true)
+            worker.execute {
+                try {
+                    profiles.list().forEach { profile ->
+                        if (!stopping.get()) runCatching { connectProfile(profile) }.onFailure {
+                            restoreErrors[profile.kind to profile.id] = "Automatischer Start fehlgeschlagen. Channel, Quelle und Verbindung prüfen und erneut verbinden."
+                            logger.warning("Permanenter ${profile.kind}-Bot ${profile.id} konnte nicht starten (${it.javaClass.simpleName}).")
+                        }
+                    }
+                } finally { busy.set(false) }
+            }
         }
         logger.info("Musik-Befehle bereit: !music help")
     }
@@ -73,7 +92,18 @@ class MusicPlugin : JavaPlugin() {
         status.error?.let { append("; Fehler: $it") }
         status.presentationError?.let { append("; Beschreibung/Avatar: $it") }
     }
-    internal fun createBot(id: String, channelId: Int, nickname: String, channelPassword: String? = null): MusicStatus {
+    internal fun createBot(id: String, channelId: Int, nickname: String, channelPassword: String? = null,
+        permanent: Boolean = false, startSource: String? = null, volume: Int = 50): MusicStatus {
+        check(profiles.get("audio", id) == null) { "Ein Bot mit dieser ID existiert bereits." }
+        val profile = BotProfile("audio", id, channelId, nickname.ifBlank { "Cerberus Music $id".take(30) }, channelPassword,
+            permanent, startSource?.trim()?.takeIf { it.isNotEmpty() }, volume).validated()
+        connectProfile(profile)
+        try { profiles.put(profile) } catch (e: Exception) { getService(MusicService::class.java).remove(id); ownedBots -= id; throw e }
+        return getService(MusicService::class.java).bot(id).status()
+    }
+    private fun connectAudio(profile: BotProfile): MusicStatus {
+        val id = profile.id; val channelId = profile.channelId
+        val nickname = profile.nickname; val channelPassword = profile.channelPassword
         val name = nickname.ifBlank { "Cerberus Music $id".take(30) }
         require(name.length in 3..30 && name.none { it.isISOControl() }) { "Name: 3 bis 30 Zeichen ohne Steuerzeichen" }
         val voice = server.teamSpeak
@@ -90,7 +120,18 @@ class MusicPlugin : JavaPlugin() {
         }
         return status
     }
-    internal fun createVideoBot(id: String, channelId: Int, nickname: String, channelPassword: String? = null): labs.cerberus.ts.music.VideoStatus {
+    internal fun createVideoBot(id: String, channelId: Int, nickname: String, channelPassword: String? = null,
+        permanent: Boolean = false, startSource: String? = null, volume: Int = 25): labs.cerberus.ts.music.VideoStatus {
+        check(profiles.get("video", id) == null) { "Ein Bot mit dieser ID existiert bereits." }
+        val profile = BotProfile("video", id, channelId, nickname.ifBlank { "Cerberus Video $id".take(30) }, channelPassword,
+            permanent, startSource?.trim()?.takeIf { it.isNotEmpty() }, volume).validated()
+        connectProfile(profile)
+        try { profiles.put(profile) } catch (e: Exception) { getService(MusicService::class.java).video.remove(id); ownedVideoBots -= id; throw e }
+        return getService(MusicService::class.java).video.bot(id).status()
+    }
+    private fun connectVideo(profile: BotProfile): labs.cerberus.ts.music.VideoStatus {
+        val id = profile.id; val channelId = profile.channelId
+        val nickname = profile.nickname; val channelPassword = profile.channelPassword
         val voice = server.teamSpeak
         if (!voice.isConnected) throw RestException(503, "Die Query-Verbindung zum TeamSpeak-Server fehlt.")
         val video = getService(MusicService::class.java).video
@@ -102,10 +143,97 @@ class MusicPlugin : JavaPlugin() {
         }
         return status
     }
-    internal fun removeVideoBot(id: String) { getService(MusicService::class.java).video.remove(id); ownedVideoBots -= id }
+    internal fun removeVideoBot(id: String) {
+        requireProfile("video", id); profiles.remove("video", id)
+        if (getService(MusicService::class.java).video.list().any { it.id == id }) getService(MusicService::class.java).video.remove(id)
+        ownedVideoBots -= id; restoreErrors.remove("video" to id)
+    }
     internal fun removeBot(id: String) {
-        getService(MusicService::class.java).remove(id)
-        ownedBots -= id
+        requireProfile("audio", id); profiles.remove("audio", id)
+        if (getService(MusicService::class.java).list().any { it.id == id }) getService(MusicService::class.java).remove(id)
+        ownedBots -= id; restoreErrors.remove("audio" to id)
+    }
+    private fun requireProfile(kind: String, id: String) = profiles.get(kind, id)
+        ?: throw RestException(404, "Dieser Bot existiert nicht mehr.")
+    internal fun settings(kind: String, id: String, permanent: Boolean, startSource: String?): ObjectNode {
+        val old = requireProfile(kind, id)
+        profiles.put(old.copy(permanent = permanent, startSource = startSource?.trim()?.takeIf { it.isNotEmpty() }))
+        return statuses(kind).first { it.path("id").asText() == id }
+    }
+    internal fun statuses(kind: String): List<ObjectNode> {
+        val music = getService(MusicService::class.java)
+        val live = if (kind == "audio") music.list().associateBy { it.id } else music.video.list().associateBy { it.id }
+        return profiles.list(kind).map { profile ->
+            val node = live[profile.id]?.let { mapper.valueToTree<ObjectNode>(it) }
+                ?: mapper.createObjectNode().put("id", profile.id).put("connected", false).put("clientId", 0)
+                    .put("phase", if (restoreErrors.containsKey(kind to profile.id)) "ERROR" else "LOADING")
+                    .put("volume", profile.volume).put("paused", false).put("viewers", 0).put("previewViewers", 0)
+                    .also { it.putArray("queued"); it.put("error", restoreErrors[kind to profile.id]) }
+            node.put("permanent", profile.permanent).put("startSource", profile.startSource)
+                .put("channelId", profile.channelId).put("nickname", profile.nickname)
+        }
+    }
+    private fun connectProfile(profile: BotProfile) {
+        val music = getService(MusicService::class.java)
+        try {
+            if (profile.kind == "audio") {
+                connectAudio(profile)
+                music.bot(profile.id).volume(profile.volume)
+                profile.startSource?.let { music.bot(profile.id).play(it) }
+            } else {
+                connectVideo(profile)
+                music.video.bot(profile.id).action("volume", volume = profile.volume)
+                profile.startSource?.let { music.video.bot(profile.id).action("play", source = it) }
+            }
+            restoreErrors.remove(profile.kind to profile.id)
+        } catch (e: Exception) {
+            // A failed start must not leave an orphaned connection or discard its saved definition.
+            if (profile.kind == "audio" && ownedBots.remove(profile.id)) runCatching { music.remove(profile.id) }
+            if (profile.kind == "video" && ownedVideoBots.remove(profile.id)) runCatching { music.video.remove(profile.id) }
+            throw e
+        }
+    }
+    internal fun perform(kind: String, id: String, action: String, source: String? = null,
+        volume: Int? = null, channelId: Int? = null, channelPassword: String? = null): ObjectNode {
+        val profile = requireProfile(kind, id)
+        val updated = when (action) {
+            "volume" -> profile.copy(volume = volume ?: throw RestException(400, "Lautstärke fehlt.")).validated()
+            "move" -> profile.copy(channelId = channelId ?: throw RestException(400, "Channel fehlt."), channelPassword = channelPassword).validated()
+            else -> profile
+        }
+        val music = getService(MusicService::class.java)
+        val connected = if (kind == "audio") music.list().any { it.id == id && it.connected }
+            else music.video.list().any { it.id == id && it.connected }
+        // A deleted/inaccessible startup channel can be corrected before retrying a failed connection.
+        if (action == "move" && !connected) {
+            profiles.put(updated)
+            return statuses(kind).first { it.path("id").asText() == id }
+        }
+        if (action == "connect") {
+            if (kind == "audio" && music.list().any { it.id == id }) { music.remove(id); ownedBots -= id }
+            if (kind == "video" && music.video.list().any { it.id == id }) { music.video.remove(id); ownedVideoBots -= id }
+            try { connectProfile(profile) } catch (e: Exception) {
+                restoreErrors[kind to id] = "Verbindung fehlgeschlagen. Channel und Verbindung prüfen."
+                throw e
+            }
+        } else if (kind == "video") {
+            music.video.bot(id).action(action, source, volume, channelId, channelPassword)
+        } else {
+            val bot = music.bot(id)
+            when (action) {
+                "play" -> bot.play(source ?: throw RestException(400, "Musikquelle fehlt."))
+                "enqueue" -> bot.enqueue(source ?: throw RestException(400, "Musikquelle fehlt."))
+                "pause" -> bot.pause()
+                "resume" -> bot.resume()
+                "skip" -> bot.skip()
+                "stop" -> bot.stop()
+                "volume" -> bot.volume(volume ?: throw RestException(400, "Lautstärke fehlt."))
+                "move" -> bot.move(channelId ?: throw RestException(400, "Channel fehlt."), channelPassword)
+                else -> throw RestException(400, "Unbekannte Musik-Aktion.")
+            }
+        }
+        if (action in setOf("volume", "move")) profiles.put(updated)
+        return statuses(kind).first { it.path("id").asText() == id }
     }
     /** Web writes share the command worker, so competing operations are rejected rather than queued. */
     internal fun <T> webWrite(action: () -> T): T {

@@ -1,3 +1,4 @@
+import { ThemeSelect } from "@/components/ThemeSelect";
 import { PluginsPage } from "@/components/PluginsPage";
 import { ChannelEditor, GroupsPage } from "@/components/Administration";
 import {
@@ -109,7 +110,7 @@ function Login({ onLogin }: { onLogin: (token: string) => Promise<void> }) {
       </a>
       <header className="login-header">
         <Mark />
-        <span className="text-sm text-muted-foreground">Cerberus Labs</span>
+        <ThemeSelect />
       </header>
       <main id="login" className="login-grid">
         <section className="login-copy" aria-labelledby="login-title">
@@ -931,6 +932,7 @@ function Workspace({
             </span>
           </div>
           <div className="flex items-center gap-3">
+            <ThemeSelect />
             <span className="connection-label">
               <span className="status-dot" data-connected={connected} />
               {connectionLabel}

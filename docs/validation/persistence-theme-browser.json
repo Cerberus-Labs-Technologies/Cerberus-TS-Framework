@@ -1,0 +1,40 @@
+{
+  "mode": "isolated-framework-fixture",
+  "voice": "simulated",
+  "video": "simulated worker, real IPC",
+  "checks": [
+    {
+      "name": "System theme follows OS changes and explicit choice survives reload",
+      "passed": true
+    },
+    {
+      "name": "Permanent audio bot is created with configured startup music",
+      "passed": true
+    },
+    {
+      "name": "Profile form saves changes and polling preserves drafts",
+      "passed": true
+    },
+    {
+      "name": "Permanent video profile starts through the actual worker IPC",
+      "passed": true
+    },
+    {
+      "name": "Plugin unload and reactivation restore permanent audio/video and discard temporary bots",
+      "passed": true
+    },
+    {
+      "name": "Dark audio/video UI and navigation fit desktop tablet and mobile",
+      "passed": true
+    },
+    {
+      "name": "Theme applies to plugin management and server editors and switches back to light",
+      "passed": true
+    },
+    {
+      "name": "Profile writes are denied to read-only tokens",
+      "passed": true
+    }
+  ],
+  "browserErrors": []
+}

@@ -45,7 +45,7 @@ In der Framework- beziehungsweise Pelican-Konsole `web-token` eingeben und mit d
 Das gebündelte Pelican-Image enthält Plugin und Oberfläche; `CERBERUS_BUNDLED_PLUGINS` muss `music` enthalten.
 
 1. Unter **Bot verbinden** eine Bot-ID, optional einen Anzeigenamen und den Start-Channel wählen.
-   Für geschützte Channels lässt sich ein Channel-Passwort angeben.
+   Für geschützte Channels lässt sich ein Channel-Passwort angeben. Unter **Lebensdauer** zwischen temporär und permanent wählen; eine optionale **Startquelle** wird beim Verbinden abgespielt.
 2. Den gewünschten Bot auswählen. Einen YouTube-Link, einen direkten Radio-/Audio-Link oder den Namen
    einer Datei unter `data/music/files/` als **Musikquelle** eingeben.
 3. **Jetzt abspielen** ersetzt Wiedergabe und Queue; **Zur Queue hinzufügen** stellt die Quelle hinten an.
@@ -70,9 +70,22 @@ Die Plugin-API liegt unter `/api/plugins/music`:
 | GET | `/channels` | Aktuelle Channel-Auswahl des TeamSpeak-Servers |
 | POST | `/bots` | `{ "id": "radio", "channelId": 1, "nickname": "Cerberus Music" }`, optional `channelPassword` |
 | POST | `/bots/{id}/actions` | `action`: `play`, `enqueue`, `pause`, `resume`, `skip`, `stop`, `volume` oder `move`; dazu `source`, `volume` oder `channelId` und optional `channelPassword` |
-| DELETE | `/bots/{id}` | Voice-Client trennen und Queue entfernen |
+| POST | `/bots/{id}/settings` | Lebensdauer und Startquelle speichern |
+| DELETE | `/bots/{id}` | Voice-Client trennen, Queue und gespeichertes Profil entfernen |
 
-Ein Neustart stellt Bots und Queues weiterhin nicht automatisch wieder her; Identitäten bleiben erhalten.
+### Temporäre und permanente Bots
+
+Neue Bots sind standardmäßig **temporär**: Beim Beenden des Frameworks oder Entladen des Musik-Plugins werden sie getrennt und nicht erneut erstellt. Ihre Identitätsdateien bleiben erhalten.
+
+**Permanente** Audio- und Videobots werden beim Start des Frameworks beziehungsweise beim erneuten Aktivieren des Musik-Plugins automatisch wieder verbunden. Gespeichert werden ID, Anzeigename, der zuletzt über Webinterface oder Musikbefehl gesetzte Channel samt Channel-Passwort, Lautstärke und die ausdrücklich konfigurierte **Startquelle**. YouTube-Links werden bei jedem Start frisch aufgelöst. Die Startquelle darf auch leer sein; dann verbindet sich der Bot ohne Wiedergabe.
+
+Bei vorhandenen Bots **Verbindung verwalten** öffnen, **Lebensdauer** und **Startquelle** setzen und **Startverhalten speichern** anklicken. Das unterbricht die aktuelle Wiedergabe nicht. Pause, Stoppen, die aktuelle Wiedergabe und die Queue verändern die Startquelle nicht; laufende Queues und Positionen werden nicht wiederhergestellt. **Bot entfernen** löscht auch das gespeicherte Profil. **Temporär** entfernt den Bot aus dem Autostart, ohne ihn sofort zu trennen.
+
+Profile liegen unter `<data.directory>/plugins/music/bots.json` und bleiben bei Plugin- oder Container-Updates erhalten, solange das Datenverzeichnis erhalten bleibt. Die Datei enthält gegebenenfalls Channel-Passwörter und hat auf POSIX-Systemen nur Lese-/Schreibrechte für den Eigentümer. Die HTTP-Statusantworten geben keine Passwörter aus. Das Server-Passwort stammt weiterhin aus `CERBERUS_VOICE_PASSWORD`.
+
+Ein fehlgeschlagener automatischer Verbindungsaufbau löscht das Profil nicht und verhindert nicht den Start anderer Bots. Der Bot bleibt mit Fehlerstatus sichtbar; nach Korrektur von Channel, Server oder Rechten lässt er sich mit **Erneut verbinden** starten. Ist das Musik-Plugin deaktiviert, werden auch seine permanenten Bots nicht gestartet.
+
+Die Erstellungsaufrufe für `/bots` und `/video` akzeptieren zusätzlich `permanent` (Standard `false`), `startSource` und `volume`. `GET /bots` und `GET /video` enthalten auch gespeicherte, noch nicht verbundene Bots mit `permanent`, `startSource`, `channelId` und `nickname`. Änderungen erfolgen über `POST /bots/{id}/settings` beziehungsweise `POST /video/{id}/settings` mit `{ "permanent": true, "startSource": "https://example.org/radio-stream" }`. Die Aktion `connect` verbindet ein gespeichertes Profil erneut.
 
 ## Bedienung im TeamSpeak-Chat
 
@@ -140,9 +153,9 @@ lokale Dateien verwenden derzeit ihren Dateinamen.
 
 Identitäten liegen unter `<data.directory>/music/identities/<id>.ini` und bleiben bei
 `remove` erhalten. Beim erneuten Verbinden mit gleicher ID erhält der Bot dieselbe Identität.
-Diese Dateien enthalten private Schlüssel und gehören nicht in Git. Bot-Instanzen und
-Warteschlangen werden beim Framework-Neustart nicht automatisch wiederhergestellt.
-Ein Verbindungsabbruch wird im Status sichtbar; anschließend `remove` und `create` verwenden.
+Diese Dateien enthalten private Schlüssel und gehören nicht in Git. Permanente Bot-Profile werden
+beim Framework-Neustart wieder verbunden; temporäre Bots und laufende Queues bleiben sitzungsgebunden.
+Ein Verbindungsabbruch wird im Status sichtbar; im Webinterface **Erneut verbinden** verwenden.
 Zum Beenden stoppt `stop` im lokalen Framework-Terminal alle Bots und Decoder.
 
 Ein optionales Serverpasswort wird über `CERBERUS_VOICE_PASSWORD` gesetzt und ist vom Query-Passwort getrennt.

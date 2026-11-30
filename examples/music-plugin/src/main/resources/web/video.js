@@ -1,3 +1,4 @@
+import { mountPersistence } from "./persistence.js";
 import { createPreview } from './preview.js';
 export async function mountVideo(root, api) {
   let disposed = false, busy = false, bots = [], selected, timer, revision = 0, firstLoad = true;
@@ -24,7 +25,7 @@ export async function mountVideo(root, api) {
           <p id="video-client" class="music-muted"></p>
           <fieldset id="video-connection" disabled><legend class="music-sr">Video-Verbindung ändern</legend>
             <form id="video-move-form" class="music-form"><label>Video-Ziel-Channel<select name="channelId" required></select></label><label>Video-Ziel-Passwort<input name="channelPassword" type="password" autocomplete="off"></label><button>Video-Bot verschieben</button><small>Beendet den Stream und leert die Warteschlange.</small></form>
-            <button type="button" id="video-remove" class="music-danger music-separated">Video-Bot trennen</button>
+            <button type="button" id="video-remove" class="music-danger music-separated">Video-Bot entfernen</button>
           </fieldset>
         </details>
       </aside>
@@ -60,7 +61,9 @@ export async function mountVideo(root, api) {
   const error = message => { text('#video-error', message || ''); find('#video-error').hidden = !message; };
   const chosen = () => bots.find(bot => bot.id === selected);
   const preview = createPreview(find('.video-player'), api, api.notify);
+  let persistence;
   function locks() {
+    persistence?.render(chosen(), busy);
     find('#video-controls').disabled = busy || !chosen()?.connected;
     find('#video-connection').disabled = busy || !chosen();
     for (const element of find('#video-source-form').elements) element.disabled = busy || !chosen()?.connected;
@@ -75,7 +78,7 @@ export async function mountVideo(root, api) {
     for (const bot of bots) {
       let button = [...list.children].find(element => element.dataset.id === bot.id);
       if (!button) { button = document.createElement('button'); button.type = 'button'; button.className = 'music-bot'; button.dataset.id = bot.id; button.innerHTML = '<span class="music-bot-icon" aria-hidden="true">▶</span><span class="music-bot-info"><strong></strong><small></small></span><span class="music-bot-dot"></span>'; button.onclick = () => { selected = bot.id; find('#video-volume').dataset.dirty = ''; render(); }; list.append(button); }
-      button.querySelector('strong').textContent = bot.id; button.querySelector('small').textContent = bot.title || (bot.connected ? 'Verbunden · Channel ' + bot.channelId : 'Getrennt');
+      button.querySelector('strong').textContent = bot.id; button.querySelector('small').textContent = (bot.permanent ? 'Permanent · ' : 'Temporär · ') + (bot.title || (bot.connected ? 'Verbunden · Channel ' + bot.channelId : 'Getrennt'));
       button.dataset.connected = String(bot.connected); button.setAttribute('aria-label', bot.id + (bot.connected ? ' · verbunden' : ' · getrennt')); button.setAttribute('aria-pressed', String(bot.id === selected));
     }
     text('#video-count', bots.length); find('#video-empty').hidden = bots.length > 0;
@@ -107,20 +110,22 @@ export async function mountVideo(root, api) {
       if (path === '/video') { selected = result.id; find('#video-create-details').open = false; find('#video-create [name="channelPassword"]').value = ''; }
       if (body?.action === 'volume') find('#video-volume').dataset.dirty = '';
       if (body?.action === 'move') find('#video-move-form [name="channelPassword"]').value = '';
+      if (path.endsWith('/settings')) persistence.saved();
       text('#video-notice', message); api.notify(message, 'success'); await refresh();
     } catch (failure) { if (!disposed) { error(failure.message); text('#video-notice', 'Status vor erneutem Senden prüfen.'); } }
     finally { if (!disposed) { busy = false; locks(); } }
   }
   const path = () => `/video/${encodeURIComponent(selected)}`;
   const action = (body, message) => write(path() + '/actions', body, message);
-  find('#video-create').onsubmit = event => { event.preventDefault(); const data = new FormData(event.currentTarget); void write('/video', { id: data.get('id'), nickname: data.get('nickname'), channelId: Number(data.get('channelId')), channelPassword: data.get('channelPassword') || null }, 'Video-Bot verbunden.'); };
+  persistence = mountPersistence(root, 'video', write, action);
+  find('#video-create').onsubmit = event => { event.preventDefault(); const data = new FormData(event.currentTarget); void write('/video', { id: data.get('id'), nickname: data.get('nickname'), channelId: Number(data.get('channelId')), channelPassword: data.get('channelPassword') || null, ...persistence.create(data) }, 'Video-Bot verbunden.'); };
   find('#video-source-form').onsubmit = event => { event.preventDefault(); const mode = event.submitter?.value || 'play'; void action({ action: mode, source: find('#video-source').value.trim() }, mode === 'play' ? 'Video wird geladen.' : 'Video zur Queue hinzugefügt.'); };
   for (const button of root.querySelectorAll('[data-video-action]')) button.onclick = () => { void action({ action: button.dataset.videoAction }, 'Video-Aktion ausgeführt.'); };
   const volume = find('#video-volume'), range = find('#video-volume-range');
   volume.oninput = () => { volume.dataset.dirty = 'true'; range.value = volume.value; }; range.oninput = () => { volume.dataset.dirty = 'true'; volume.value = range.value; };
   find('#video-volume-form').onsubmit = event => { event.preventDefault(); void action({ action: 'volume', volume: Number(volume.value) }, 'Video-Lautstärke gesetzt.'); };
-  find('#video-move-form').onsubmit = event => { event.preventDefault(); const data = new FormData(event.currentTarget); void action({ action: 'move', channelId: Number(data.get('channelId')), channelPassword: data.get('channelPassword') || null }, 'Video-Bot verschoben.'); };
-  find('#video-remove').onclick = () => { void write(path(), undefined, 'Video-Bot getrennt.', 'DELETE'); };
+  find('#video-move-form').onsubmit = event => { event.preventDefault(); const data = new FormData(event.currentTarget); void action({ action: 'move', channelId: Number(data.get('channelId')), channelPassword: data.get('channelPassword') || null }, 'Bot-Channel aktualisiert.'); };
+  find('#video-remove').onclick = () => { void write(path(), undefined, 'Video-Bot und gespeichertes Profil entfernt.', 'DELETE'); };
   try {
     await refresh(); const channels = await api.request('/channels', { signal: abort.signal });
     if (!disposed) for (const select of root.querySelectorAll('select[name="channelId"]')) for (const channel of channels) { const option = document.createElement('option'); option.value = String(channel.id); option.textContent = `${channel.name} (#${channel.id})`; select.append(option); }

@@ -1,0 +1,185 @@
+package labs.cerberus.ts
+
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import labs.cerberus.ts.command.CommandService
+import labs.cerberus.ts.event.EventBus
+import labs.cerberus.ts.music.*
+import labs.cerberus.ts.plugin.PluginManager
+import labs.cerberus.ts.query.*
+import labs.cerberus.ts.service.*
+import labs.cerberus.ts.teamspeak.TeamSpeakServer
+import labs.cerberus.ts.voice.*
+import labs.cerberus.ts.web.WebInterfaceService
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.ByteArrayInputStream
+import java.net.InetSocketAddress
+import java.net.URI
+import java.net.http.*
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import javax.sound.sampled.*
+import kotlin.test.*
+
+/** Real plugin JAR, scoped HTTP and new services/classloaders across each simulated framework restart. */
+class MusicPersistenceTest {
+    @TempDir lateinit var directory: Path
+    private val mapper = jacksonObjectMapper()
+    private val channels = ConcurrentHashMap<String, Int>()
+    private val passwords = ConcurrentHashMap<String, String>()
+    private val packets = ConcurrentHashMap.newKeySet<String>()
+    private val fail = ConcurrentHashMap.newKeySet<String>()
+    private fun eventually(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8)
+        var satisfied = condition()
+        while (!satisfied && System.nanoTime() < deadline) { Thread.sleep(20); satisfied = condition() }
+        assertTrue(satisfied)
+    }
+    private fun prepare() {
+        val ffmpeg = System.getenv("CERBERUS_TEST_FFMPEG")
+        assumeTrue(!ffmpeg.isNullOrBlank(), "Set CERBERUS_TEST_FFMPEG for restart playback integration")
+        Files.createDirectories(directory.resolve("plugins"))
+        Files.copy(Path.of(System.getProperty("cerberus.music.jar")), directory.resolve("plugins/music.jar"))
+        val files = Files.createDirectories(directory.resolve("music/files"))
+        val pcm = ByteArray(48000 * 4 * 30)
+        AudioInputStream(ByteArrayInputStream(pcm), AudioFormat(48000f, 16, 2, true, false), pcm.size.toLong() / 4).use {
+            AudioSystem.write(it, AudioFileFormat.Type.WAVE, files.resolve("start.wav").toFile())
+        }
+    }
+    private inner class Session : AutoCloseable {
+        val events = EventBus()
+        val server = TeamSpeakServer(ConnectionConfig(password = "fixture"), events) {
+            object : QueryConnection {
+                override var isOpen = true
+                override val supportsNotifications = false
+                override fun execute(command: QueryCommand) = QueryResponse(when (command.name) {
+                    "version" -> listOf(mapOf("version" to "6.0.0-beta14"))
+                    "whoami" -> listOf(mapOf("client_id" to "1", "virtualserver_id" to "1"))
+                    "serverinfo" -> listOf(mapOf("virtualserver_port" to "24871"))
+                    else -> emptyList()
+                }, QueryError(0, "ok"))
+                override fun onNotification(listener: (QueryNotification) -> Unit) = AutoCloseable {}
+                override fun onDisconnect(listener: (Throwable?) -> Unit) = AutoCloseable {}
+                override fun close() { isOpen = false }
+            }
+        }
+        val music = MusicService(directory.resolve("music"), MusicConfig(ffmpeg = System.getenv("CERBERUS_TEST_FFMPEG")), object : VoiceProvider {
+            override val id = "restart-fixture"
+            override fun connect(host: String, port: Int, identity: String, nickname: String, password: String?): VoiceConnection {
+                check(nickname !in fail) { "Fixture connection failed" }
+                return object : VoiceConnection {
+                    override var isConnected = true
+                    override val clientId = 42
+                    override var paused = false
+                    override val bufferedPackets = 0
+                    override fun move(channelId: Int, password: String?) { channels[nickname] = channelId; passwords[nickname] = password ?: "" }
+                    override fun sendOpus(packet: ByteArray) { packets += nickname; Thread.sleep(20) }
+                    override fun clearAudio() {}
+                    override fun onOpus(listener: (Int, ByteArray) -> Unit) = AutoCloseable {}
+                    override fun privateMessage(clientId: Int, message: String) {}
+                    override fun close() { isConnected = false }
+                }
+            }
+        })
+        val rest = RestService(tokenRegistry)
+        val web = WebInterfaceService(rest, emptyMap())
+        val services = Services().apply {
+            register(EventBus::class.java, events); register(TeamSpeakServer::class.java, server)
+            register(CommandService::class.java, CommandService(server, PermissionService(directory.resolve("permissions.json"))))
+            register(RestService::class.java, rest); register(WebInterfaceService::class.java, web)
+            register(MusicService::class.java, music)
+        }
+        val manager = PluginManager(services, directory.resolve("data"))
+        val client = HttpClient.newHttpClient()
+        private val token: String
+        private val read: String
+        init {
+            // RestService must share the token registry used to sign these scoped requests.
+            server.connect()
+            manager.load(directory.resolve("plugins")); manager.enable()
+            rest.start(InetSocketAddress("127.0.0.1", 0))
+            token = tokenRegistry.generate(setOf("GET /api/plugins/music/*", "POST /api/plugins/music/*", "DELETE /api/plugins/music/*"))
+            read = tokenRegistry.generate(setOf("GET /api/plugins/music/*"))
+        }
+        fun request(method: String, path: String, body: String? = null, readOnly: Boolean = false): HttpResponse<String> = client.send(
+            HttpRequest.newBuilder(URI("http://127.0.0.1:${rest.port}/api/plugins/music$path"))
+                .timeout(java.time.Duration.ofSeconds(15)).header("Authorization", "Bearer ${if (readOnly) read else token}")
+                .method(method, body?.let(HttpRequest.BodyPublishers::ofString) ?: HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString())
+        fun post(path: String, body: String) = request("POST", path, body).also { assertEquals(200, it.statusCode(), it.body()) }
+        fun bots() = mapper.readTree(request("GET", "/bots").body())
+        override fun close() { manager.close(); music.close(); web.close(); rest.close(); server.close(); client.close() }
+    }
+    // Each session installs its own registry, as a real framework instance does.
+    private lateinit var tokenRegistry: TokenService
+    private fun session(): Session {
+        tokenRegistry = TokenService(directory.resolve("tokens.json"))
+        return Session()
+    }
+    @Test fun `permanent bot restores its channel credentials volume and configured source after full restart`() {
+        prepare()
+        session().use { s ->
+            s.post("/bots", """{"id":"radio","channelId":7,"nickname":"Radio","channelPassword":"channel-secret","permanent":true,"startSource":"start.wav"}""")
+            s.post("/bots", """{"id":"guest","channelId":7,"nickname":"Guest"}""")
+            s.post("/bots/radio/actions", """{"action":"move","channelId":9,"channelPassword":"new-secret"}""")
+            s.post("/bots/radio/actions", """{"action":"volume","volume":17}""")
+            s.post("/bots/radio/actions", """{"action":"stop"}""")
+            val bots = s.bots()
+            assertTrue(bots.first { it["id"].asText() == "radio" }["permanent"].asBoolean())
+            assertFalse(bots.toString().contains("secret"))
+            val saved = mapper.readTree(Files.readString(directory.resolve("data/music/bots.json")))["bots"]
+            assertEquals(listOf("radio"), saved.map { it["id"].asText() })
+            packets.clear()
+        }
+        session().use { s ->
+            eventually { s.music.list().size == 1 && s.music.bot("radio").status().current == "start.wav" && "Radio" in packets }
+            assertEquals(9, channels["Radio"]); assertEquals("new-secret", passwords["Radio"])
+            assertEquals(17, s.music.bot("radio").status().volume)
+            assertEquals(listOf("radio"), s.bots().map { it["id"].asText() })
+            eventually { s.request("DELETE", "/bots/radio").statusCode() == 204 }
+        }
+        session().use { s -> assertTrue(s.bots().isEmpty); assertTrue(s.music.list().isEmpty()) }
+    }
+    @Test fun `existing bots can become permanent and temporary without interrupting playback`() {
+        prepare()
+        session().use { s ->
+            s.post("/bots", """{"id":"radio","channelId":7,"nickname":"Radio"}""")
+            assertEquals(401, s.request("POST", "/bots/radio/settings", """{"permanent":true}""", readOnly = true).statusCode())
+            assertEquals(400, s.request("POST", "/bots/radio/settings", """{"permanent":true,"startSource":"bad\nsource"}""").statusCode())
+            s.post("/bots/radio/settings", """{"permanent":true,"startSource":"start.wav"}""")
+            assertNull(s.music.bot("radio").status().current) // Saving changes the next start, not current playback.
+        }
+        session().use { s ->
+            eventually { s.music.list().size == 1 && s.music.bot("radio").status().current == "start.wav" }
+            // Wait for startup work to release the write lock.
+            eventually { s.request("POST", "/bots/radio/settings", """{"permanent":false,"startSource":"start.wav"}""").statusCode() == 200 }
+            assertTrue(s.music.bot("radio").status().connected)
+            assertEquals("start.wav", s.music.bot("radio").status().current)
+            assertTrue(mapper.readTree(Files.readString(directory.resolve("data/music/bots.json")))["bots"].isEmpty)
+        }
+        session().use { s -> assertTrue(s.bots().isEmpty) }
+    }
+    @Test fun `one failed startup preserves the profile and does not block another bot or manual retry`() {
+        prepare()
+        session().use { s ->
+            s.post("/bots", """{"id":"broken","channelId":7,"nickname":"Broken","permanent":true}""")
+            s.post("/bots", """{"id":"radio","channelId":9,"nickname":"Radio","permanent":true}""")
+        }
+        fail += "Broken"
+        session().use { s ->
+            eventually { s.music.list().size == 1 && s.bots().first { it["id"].asText() == "broken" }["error"].asText().contains("fehlgeschlagen") }
+            val broken = s.bots().first { it["id"].asText() == "broken" }
+            assertTrue(broken["permanent"].asBoolean()); assertFalse(broken["connected"].asBoolean())
+            assertEquals(409, s.request("POST", "/bots", """{"id":"broken","channelId":7}""").statusCode())
+            s.post("/bots/broken/actions", """{"action":"move","channelId":11,"channelPassword":"repaired-secret"}""")
+            fail.clear()
+            s.post("/bots/broken/actions", """{"action":"connect"}""")
+            assertEquals(2, s.music.list().size)
+            assertEquals(11, channels["Broken"])
+            assertEquals("repaired-secret", passwords["Broken"])
+            assertTrue(s.bots().first { it["id"].asText() == "broken" }["connected"].asBoolean())
+        }
+    }
+}

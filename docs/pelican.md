@@ -119,8 +119,9 @@ Allocations erforderlich. Bei getrennten Containern zeigt `localhost` nicht auf 
   Alternativ einen bestimmten `sha-...`-Tag im Panel eintragen. Reinstallation erstellt nur fehlende
   Verzeichnisse/Host-Key-Vorlage und setzt keine Daten zurück.
 - yt-dlp ist im Dockerfile über `YT_DLP_VERSION` festgelegt. Bei YouTube-Änderungen diese Version
-  aktualisieren und das Image neu bauen. Musikbots/Queues stellen sich nach einem Neustart derzeit
-  nicht automatisch wieder her; dies bleibt ein offener Punkt des Frameworks.
+  aktualisieren und das Image neu bauen. Im Webinterface als **permanent** gespeicherte Audio-/Videobots
+  starten mit Channel, Lautstärke und festgelegter Startquelle erneut. Die Profile liegen unter
+  `data/plugins/music/bots.json`; temporäre Bots und laufende Queues werden nicht wiederhergestellt.
 
 Die JVM erhält maximal 70 Prozent des Container-RAMs als Heap; der Rest ist für native
 JVM-Daten, FFmpeg und Node vorgesehen. Bei vielen Musikbots entsprechend mehr RAM zuweisen.

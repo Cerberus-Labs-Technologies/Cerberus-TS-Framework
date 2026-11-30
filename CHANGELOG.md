@@ -2,6 +2,9 @@
 
 ## 2.0.0-SNAPSHOT
 
+- Audio- und Videobots wahlweise temporär oder permanent: gespeicherte Profile mit Channel, Lautstärke und eigener Startquelle; automatischer Start, nachträglicher Wechsel, sichtbare Fehler und erneutes Verbinden im Webinterface.
+- Gespeichertes Farbschema Hell/Dunkel/System für das gesamte Webinterface einschließlich Musik- und Videoplayern und Servereditoren; Anwendung vor dem ersten Seitenaufbau.
+
 - Query-Client nach Channel-Erstellung automatisch im tatsächlichen Default-Channel parken; eigene Move-/Default-Änderungen werden außerhalb der Event-Callbacks korrigiert. Erfolg und Channel-ID einer Erstellung bleiben auch bei fehlgeschlagener Rückkehr erhalten; Wiederholungen bei Rechtefehlern sind begrenzt. Voice-Musik-/Videobots bleiben unabhängig.
 
 - YouTube-Fehler bei großen Metadaten behoben: Audio-/Video-Bots fragen nur Wiedergabefelder ab. Video-Fehler unterscheiden Größenlimit, Werkzeug, Netzwerk und YouTube-Ablehnung; keine rohen Stream-URLs in Fehlermeldungen. Offline-Regressionstest im non-root Pelican-Runtime.

@@ -10,6 +10,8 @@ Den Bot mit `--console` starten und in seiner lokalen Konsole `web-token` eingeb
 
 Die HTML-Seite und ausdrücklich registrierte Assets sind öffentlich. API-Aufrufe benötigen passende Bearer-Scopes. Ein reines Lesetoken kann mit `TokenService.generate(setOf("GET /api/web/*", "GET /api/plugins/*"), duration)` erstellt werden. Externer Zugriff kann über einen HTTPS-Reverse-Proxy erfolgen; der Listener bleibt standardmäßig lokal. Konfigurationspasswörter werden von der Verwaltungs-API nicht ausgeliefert.
 
+Oben rechts lässt sich das **Farbschema** auf **Hell**, **Dunkel** oder **System** setzen, auch auf der Anmeldeseite. Die Auswahl wird im jeweiligen Browser gespeichert. **System** folgt dem Farbschema des Betriebssystems; Musik-/Videoplayer, Plugin-Verwaltung und Servereditoren verwenden dasselbe Schema.
+
 Das gebündelte Musik-Plugin ergänzt die Seite **Musik-Bots** mit Bot-Verbindungen, Wiedergabe, Queue, Lautstärke und Channelwechsel. Die Bedienung und API stehen in [Musik-Bots](music.md#steuerung-im-webinterface).
 
 ## Channels und Gruppen verwalten
@@ -142,3 +144,10 @@ java -cp '/private/tmp:build/install/cerberus-ts-web-preview/lib/*' WebAdministr
 Ohne `--allow-live` startet der Prüfer nicht. Er erstellt ausschließlich eindeutig benannte eigene Testchannels und -gruppen, prüft CRUD/Kopien/Rechte und entfernt sie wieder ohne Force. Er ändert keine Mitgliedschaften echter Clients. Die Konfiguration muss auf den vorgesehenen Testserver zeigen und einen verifizierten SSH-Host-Key verwenden. Zugangsdaten und Webtoken werden nicht ausgegeben.
 
 Der aktuelle Funktions-, TS6-, Container- und Darstellungsnachweis steht in [Webverwaltungs-Prüfung](web-administration-validation.md).
+
+
+### Bot-Profile und Farbschema im Browser prüfen
+
+`web/scripts/persistence-theme-check.mjs <metadata.json> <report.json>` prüft permanente Audio-/Videoprofile, Plugin-Deaktivierung und erneutes Aktivieren, temporäre Bots, erhaltene Formulareingaben, GET-Token und die Farbschemata bei 320 bis 1440 Pixeln. Dafür den normalen `tools/WebPreview.java` im Modus `fixture` mit `CERBERUS_VIDEO_HELPER="$PWD/video/test/fixtures/profile-worker.mjs"` starten. `./gradlew videoInstall` stellt zuvor die Verfügbarkeitserkennung bereit; Node und FFmpeg müssen im PATH liegen (oder `CERBERUS_MUSIC_FFMPEG` setzen). Der Test erzeugt selbst eine lokale WAV-Datei.
+
+Der Video-Fixture sendet nur simulierten Status über die echte Worker-IPC und baut keine TeamSpeak-Verbindung auf. Der Browsertest prüft damit Profilverwaltung und Bedienung, keine Videoübertragung. Screenshots liegen standardmäßig unter `/private/tmp/cerberus-persistence-qa`, alternativ im Verzeichnis `CERBERUS_QA_SHOTS`. Die JVM-Tests `MusicPersistenceTest` prüfen zusätzlich vollständige neue Service-Instanzen nach einem Neustart, tatsächlich dekodiertes Audio, gespeicherte Channel-Passwörter und Lautstärke sowie fehlgeschlagene Starts mit Channel-Korrektur und erneutem Verbinden.
