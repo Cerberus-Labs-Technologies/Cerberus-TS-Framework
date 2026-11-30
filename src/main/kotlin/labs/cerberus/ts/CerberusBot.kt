@@ -77,6 +77,13 @@ class CerberusBot @JvmOverloads constructor(val config: BotConfig,
             resources.own(commands.installBuiltins())
             resources.own(localization.installCommands(commands, server))
             resources.own(events.subscribe<TextMessage> { commands.handle(it) })
+            if (!config.eventPollInterval.isZero) resources.own(tasks.schedule(config.eventPollInterval, config.eventPollInterval) {
+                if (running.get() && server.isConnected) try { server.observeClientChanges() }
+                catch (error: Exception) {
+                    System.getLogger(javaClass.name).log(System.Logger.Level.WARNING,
+                        "Client event observation failed: ${error.javaClass.simpleName}")
+                }
+            })
             resources.own(events.subscribe<ConnectionLost> { if (running.get()) transition(BotState.DISCONNECTED) })
             resources.own(rest.route("GET", "/health") {
                 RestResponse(if (server.isConnected) 200 else 503, mapOf("state" to state.name, "connected" to server.isConnected))
@@ -103,6 +110,7 @@ class CerberusBot @JvmOverloads constructor(val config: BotConfig,
 
     private fun supervise() {
         var failures = 0
+        var connections = 0
         var pluginsEnabled = false
         var lastKeepAlive = System.nanoTime()
         try {
@@ -117,6 +125,8 @@ class CerberusBot @JvmOverloads constructor(val config: BotConfig,
                             catch (e: Throwable) { failed = true; close(); return }
                         }
                         transition(BotState.CONNECTED)
+                        if (state == BotState.CONNECTED) events.publish(ServerConnectedEvent(
+                            TeamSpeakEventContext(server, EventSource.LIFECYCLE), connections++ > 0))
                         failures = 0
                         lastKeepAlive = System.nanoTime()
                     } catch (e: Exception) {

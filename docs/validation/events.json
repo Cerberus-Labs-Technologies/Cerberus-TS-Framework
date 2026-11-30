@@ -1,0 +1,56 @@
+{
+  "date": "2026-11-30",
+  "eventTests": {
+    "tests": 23,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "channel kick moves but server kick quits and bans retain permanent duration()",
+      "TS3 move falls back to remembered channel and TS6 cfid takes precedence()",
+      "subscription and channel view changes are not server joins or quits()",
+      "poll interval configuration preserves default and rejects excessive frequency()",
+      "typed events pass through a managed Paper listener and stop after disable()",
+      "bot lifecycle delivers connected after enable and marks reconnects()",
+      "TS3 does not attempt the TS6-only bans subscription()",
+      "reconnection forgets stale identities and ignores old connection callbacks()",
+      "channel lifecycle and server edits preserve sparse fields and previous snapshots()",
+      "typed text preserves legacy command events without echoing own messages()",
+      "notifications during initialization are delivered in order instead of lost()",
+      "wire notifications reach typed handlers which can issue query commands without deadlock()",
+      "optional TS6 bans subscription tolerates unsupported category and missing permission()",
+      "join uses ctid retains escaped names and exposes immutable snapshots without extra queries()",
+      "observation never compares recycled client IDs or stale in-flight snapshots()",
+      "initialization overflow fails closed instead of silently dropping notifications()",
+      "ordinary disconnect without reason or cached identity still emits quit()",
+      "description fetch is not reported as a channel edit()",
+      "observation baseline is silent and changes produce explicit source without fake invoker()",
+      "notification client updates decode properties and group changes without requiring polling()",
+      "malformed and unknown notifications do not lose subsequent valid rows()",
+      "inherited channel group changes produce a group event even when group ID stays the same()",
+      "configured observation task runs and stops with the bot()"
+    ]
+  },
+  "frameworkJvm": {
+    "tests": 182,
+    "passed": 181,
+    "skipped": 1,
+    "note": "Live audio test needs explicit production-server opt-in; not enabled."
+  },
+  "serverSetupPlugin": {
+    "tests": 15,
+    "passed": 15
+  },
+  "videoWorker": {
+    "tests": 20,
+    "passed": 20
+  },
+  "coverage": [
+    "Query wire to typed listener with query command inside callback",
+    "Managed plugin disable and re-enable unregisters and restores typed listeners",
+    "Native TS3/TS6 event payloads, partial fields, future reason values and immutable snapshots",
+    "Join/quit versus view subscription; move/kick/ban reasons and durations",
+    "Initialization buffering, disconnect/reconnect, reused IDs, stale observations",
+    "Optional client observation lifecycle, property/group diffs and silent baseline"
+  ]
+}

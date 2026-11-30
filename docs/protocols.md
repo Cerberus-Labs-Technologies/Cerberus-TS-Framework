@@ -85,3 +85,7 @@ Die Verwaltungs-API wurde zusätzlich gegen TS6 beta14 mit ausschließlich eigen
 ## TS6-Video (Vorschau)
 
 Zusätzlich zur Query-/Audio-Anbindung gibt es eine optionale P2P-Streaming-Anbindung über `@honeybbq/teamspeak` 1.0.0-beta.31 und werift 0.25.2. Die Fähigkeit `STREAM_P2P` wird vor Veröffentlichung geprüft. Opus-Audio und VP8-Video werden im selben FFmpeg-Prozess erzeugt und per WebRTC/DTLS/SRTP an einzeln freigegebene Zuschauer gesendet. Ein fehlender Audiokanal wird durch Stille ergänzt. Die Software setzt selbst Channel-/Zuschauergrenzen durch und beendet ausschließlich eigene Streams. Das undokumentierte Protokoll ist nicht Teil der offiziell dokumentierten ServerQuery-Befehle. [Protokollbeschreibung der Bibliothek](https://honeybbq.github.io/teamspeak-js/documents/streams.html), [eigene Prüfungen auf TS6 beta14](video-validation.md).
+
+## Typisierte Plugin-Events
+
+Client-, Channel-, Server- und Ban-Benachrichtigungen werden zusätzlich zu den vorhandenen Raw-Events in typisierte Paper-ähnliche Events übersetzt. Die mit TS6 beta14 ausgelieferte `servernotifyregister.txt` führt zusätzlich `bans` mit `b_client_ban_list` auf; diese Kategorie wird optional registriert. Client-Property- und Gruppenänderungen, die ServerQuery nicht per Push liefert, lassen sich mit `events.poll.interval.ms` als ausdrücklich gekennzeichnete Beobachtungen erfassen. Vollständige Event-Liste, Grenzen und Beispiele: [events.md](events.md).

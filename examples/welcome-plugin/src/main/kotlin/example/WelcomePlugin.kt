@@ -4,6 +4,7 @@ import labs.cerberus.ts.plugin.JavaPlugin
 import labs.cerberus.ts.event.Listener
 import labs.cerberus.ts.event.EventHandler
 import labs.cerberus.ts.event.StateChanged
+import labs.cerberus.ts.event.ClientJoinEvent
 import labs.cerberus.ts.service.RestResponse
 
 class WelcomePlugin : JavaPlugin(), Listener {
@@ -25,6 +26,11 @@ class WelcomePlugin : JavaPlugin(), Listener {
             server.teamSpeak.privateMessage(client.id, "hallo ${client.nickname}")
         }
         logger.info("${clients.size} verbundene Benutzer begrüßt.")
+    }
+
+    @EventHandler
+    fun onClientJoin(event: ClientJoinEvent) {
+        if (!event.client.isQueryClient) server.teamSpeak.privateMessage(event.clientId, "hallo ${event.client.nickname}")
     }
 
     @EventHandler

@@ -14,7 +14,8 @@ src/main/resources/config.yml
 ```
 
 Das ausführbare Beispiel befindet sich in `examples/welcome-plugin`. Im Repository genügt `compileOnly(project(":"))`.
-Für ein eigenständiges Plugin-Projekt kann die gebaute `build/libs/cerberus-ts-2.0.0-SNAPSHOT.jar` nach `libs/` kopiert werden:
+Für neue eigenständige Projekte steht das [Plugin-Template](https://github.com/Cerberus-Labs-Technologies/Cerberus-TS-Framework-Plugin-Template) mit fest versionierter API und automatischen Builds bereit.
+Alternativ kann die gebaute `build/libs/cerberus-ts-2.0.0-SNAPSHOT.jar` nach `libs/` kopiert werden:
 
 ```kotlin
 plugins { kotlin("jvm") version "2.4.21" }
@@ -64,7 +65,8 @@ die Serververbindung wird erst danach hergestellt. Listener und Tasks in `onEnab
 Im Konstruktor noch keine Framework-Zugriffe ausführen.
 `onEnable()` läuft beim Bot-Start nach der ersten erfolgreichen Verbindung. Erneutes Aktivieren im Webinterface erzeugt eine neue Plugin-Instanz und ruft `onLoad()` und `onEnable()` erneut auf. Wiederverbindungen melden `StateChanged`.
 Das ausführbare Beispiel begrüßt in `onEnable()` alle bereits verbundenen Benutzer privat mit `hallo <Name>`.
-Es fragt die aktuelle Clientliste ab und überspringt Query-Clients. Später beitretende Benutzer werden dadurch nicht automatisch begrüßt.
+Es fragt die aktuelle Clientliste ab und überspringt Query-Clients. Später beitretende Benutzer begrüßt der zusätzliche `ClientJoinEvent`-Listener; Query-Clients werden auch dort übersprungen.
+Eine Übersicht aller Client-, Channel- und Server-Events mit Listener-Beispielen steht in [events.md](events.md).
 `onDisable()` läuft auch beim Aufräumen nach teilweise fehlgeschlagenem Laden; eigene Initialisierung kann deshalb unvollständig sein.
 
 `isEnabled`, `description`, `name`, `logger`, `dataFolder` und `server` sind Eigenschaften der Basisklasse.

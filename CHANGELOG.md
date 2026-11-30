@@ -24,3 +24,10 @@
 
 Bekannte Grenzen und Migrationshinweise stehen in [docs/migration.md](docs/migration.md).
 Die ursprüngliche Projekthistorie liegt unverändert unter `legacy/CHANGELOG`.
+
+## Typisierte TeamSpeak-Events
+
+- Client-Join/Quit/Move/Kick/Ban und Textnachrichten, Channel-Lebenszyklus, Server- und optionale TS6-Banlistenänderungen für `@EventHandler`.
+- Unveränderliche Snapshots, unbekannte Gründe und optionale Invoker ohne zusätzliche Abfragen beim Dekodieren; Raw-/Command-Events bleiben kompatibel.
+- Optionaler Client-Zustandsabgleich für Nickname, Away, Mute und Gruppenmitgliedschaften; Wiederverbindung und wiederverwendete IDs werden berücksichtigt.
+- Welcome-Beispiel begrüßt jetzt auch später beitretende Clients.

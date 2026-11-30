@@ -29,6 +29,9 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
     private val connector: (ConnectionConfig) -> QueryConnection = QueryConnections::open) : AutoCloseable {
     private val connection = AtomicReference<QueryConnection?>()
     private val generation = AtomicLong()
+    private val eventDispatcher = TeamSpeakEventDispatcher(this)
+    private val eventLock = Any()
+    @Volatile var supportsBanNotifications: Boolean = false; private set
     private val transferIds = java.util.concurrent.atomic.AtomicInteger()
     @Volatile private var clientSnapshot: Snapshot<Client>? = null
     @Volatile private var channelSnapshot: Snapshot<Channel>? = null
@@ -42,6 +45,23 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
     @Synchronized fun connect() {
         check(connection.get() == null) { "Already connected" }
         val candidate = connector(config)
+        val pending = ArrayDeque<QueryNotification>()
+        var initializing = true
+        var overflow = false
+        fun dispatch(event: QueryNotification) {
+            val decoded = synchronized(eventLock) {
+                if (connection.get() !== candidate) return
+                invalidate()
+                eventDispatcher.decode(event)
+            }
+            // Preserve the existing raw and command events alongside the new typed API.
+            events.publish(QueryEvent(event))
+            decoded.forEach { typed ->
+                events.publish(typed)
+                if (typed is ClientTextMessageEvent) events.publish(TextMessage(typed.clientId, typed.uniqueId,
+                    typed.nickname, typed.targetMode, typed.message))
+            }
+        }
         try {
             if (candidate.supportsNotifications) {
                 candidate.execute(config.voicePort?.let { command("use", "port" to it) }
@@ -53,13 +73,13 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
             ownClientId = who["client_id"]?.toIntOrNull()
             selectedServerId = who["virtualserver_id"]?.toIntOrNull() ?: config.serverId
             if (candidate.supportsNotifications) candidate.onNotification { event ->
-                invalidate()
-                events.publish(QueryEvent(event))
-                if (event.name == "notifytextmessage") event.rows.forEach { row ->
-                    val id = row["invokerid"]?.toIntOrNull() ?: return@forEach
-                    if (id != ownClientId) events.publish(TextMessage(id, row["invokeruid"], row["invokername"].orEmpty(),
-                        row["targetmode"]?.toIntOrNull() ?: 0, row["msg"].orEmpty()))
+                val queued = synchronized(eventLock) {
+                    if (initializing) {
+                        if (pending.size < 1024) pending.addLast(event) else overflow = true
+                        true
+                    } else false
                 }
+                if (!queued) dispatch(event)
             }
             if (candidate.supportsNotifications) {
                 listOf("server", "channel", "textserver", "textchannel", "textprivate").forEach { event ->
@@ -67,16 +87,45 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
                         else command("servernotifyregister", "event" to event))
                 }
             }
+            if (candidate.supportsNotifications && config.generation == ServerGeneration.TS6) {
+                supportsBanNotifications = try {
+                    candidate.execute(command("servernotifyregister", "event" to "bans")); true
+                } catch (error: QueryException) {
+                    // Optional category: older servers and restricted accounts may refuse it.
+                    if (error.error.id !in setOf(256, 1539, 2568, 5120)) throw error
+                    false
+                }
+            }
             check(candidate.isOpen) { "Disconnected during initialization" }
-            connection.set(candidate)
+            synchronized(eventLock) {
+                check(!overflow) { "Too many notifications during initialization" }
+                eventDispatcher.reset(); connection.set(candidate)
+            }
             candidate.onDisconnect {
                 if (connection.compareAndSet(candidate, null)) {
-                    invalidate()
+                    synchronized(eventLock) { invalidate(); eventDispatcher.reset(); supportsBanNotifications = false }
                     events.publish(ConnectionLost(it))
+                    events.publish(ServerDisconnectedEvent(TeamSpeakEventContext(this, EventSource.LIFECYCLE), it, false))
                 }
             }
             check(connection.get() === candidate && candidate.isOpen) { "Disconnected during initialization" }
-        } catch (e: Exception) { connection.compareAndSet(candidate, null); candidate.close(); throw e }
+            // Preserve notifications received while registrations were still in flight, in wire order.
+            while (true) {
+                val event = synchronized(eventLock) {
+                    check(!overflow) { "Too many notifications during initialization" }
+                    if (pending.isEmpty()) { initializing = false; null } else pending.removeFirst()
+                } ?: break
+                dispatch(event)
+            }
+            check(connection.get() === candidate && candidate.isOpen) { "Disconnected during initialization" }
+        } catch (e: Exception) {
+            connection.compareAndSet(candidate, null)
+            synchronized(eventLock) {
+                initializing = false; pending.clear()
+                invalidate(); eventDispatcher.reset(); supportsBanNotifications = false
+            }
+            candidate.close(); throw e
+        }
     }
 
     fun execute(command: QueryCommand): QueryResponse =
@@ -87,7 +136,12 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
         if (!refresh && current != null && valid(current)) return current.values
         val stamp = generation.get()
         val values = execute(QueryCommand("clientlist", options = setOf("uid", "groups"))).rows.map(Client::from)
-        if (stamp == generation.get()) clientSnapshot = Snapshot(stamp, System.nanoTime(), values)
+        synchronized(eventLock) {
+            if (stamp == generation.get()) {
+                clientSnapshot = Snapshot(stamp, System.nanoTime(), values)
+                eventDispatcher.rememberClients(values)
+            }
+        }
         return values
     }
     fun channels(refresh: Boolean = false): List<Channel> {
@@ -95,9 +149,28 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
         if (!refresh && current != null && valid(current)) return current.values
         val stamp = generation.get()
         val values = execute(command("channellist")).rows.map(Channel::from)
-        if (stamp == generation.get()) channelSnapshot = Snapshot(stamp, System.nanoTime(), values)
+        synchronized(eventLock) {
+            if (stamp == generation.get()) {
+                channelSnapshot = Snapshot(stamp, System.nanoTime(), values)
+                eventDispatcher.rememberChannels(values)
+            }
+        }
         return values
     }
+    /** Optional client-property observations; no joins/quits, permissions or invokers are inferred. */
+    fun observeClientChanges() {
+        val current = connection.get() ?: return
+        val stamp = generation.get()
+        val values = current.execute(QueryCommand("clientlist", options = setOf("uid", "groups", "away", "voice"))).rows.map(Client::from)
+        val changes = synchronized(eventLock) {
+            // A concurrent notification, disconnect or reconnect makes this sample stale.
+            if (connection.get() !== current || !current.isOpen || stamp != generation.get()) return
+            clientSnapshot = Snapshot(stamp, System.nanoTime(), values)
+            eventDispatcher.observe(values)
+        }
+        changes.forEach(events::publish)
+    }
+
     private fun valid(snapshot: Snapshot<*>) = isConnected && snapshot.generation == generation.get() &&
         System.nanoTime() - snapshot.time < 30_000_000_000L
     fun invalidate() { generation.incrementAndGet(); clientSnapshot = null; channelSnapshot = null }
@@ -179,8 +252,10 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
 
     @Synchronized override fun close() {
         val previous = connection.getAndSet(null)
-        invalidate(); ownClientId = null
+        synchronized(eventLock) { invalidate(); eventDispatcher.reset(); supportsBanNotifications = false }
+        ownClientId = null
         previous?.close()
+        if (previous != null) events.publish(ServerDisconnectedEvent(TeamSpeakEventContext(this, EventSource.LIFECYCLE), null, true))
     }
 }
 
