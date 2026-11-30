@@ -23,6 +23,9 @@ class MusicPlugin : JavaPlugin() {
     private val mapper = jacksonObjectMapper()
     override fun onEnable() {
         profiles = BotProfiles(dataFolder.toPath().resolve("bots.json"))
+        val startupProfiles = profiles.list()
+        // Reserve the command worker before publishing routes or command executors.
+        if (startupProfiles.isNotEmpty()) busy.set(true)
         val music = getService(MusicService::class.java)
         getCommand("music")!!.setExecutor { sender, _, _, args ->
             if (args.isEmpty()) return@setExecutor false
@@ -69,11 +72,10 @@ class MusicPlugin : JavaPlugin() {
             server.web.registerPage(WebPage("control", "Musik-Bots", "Musik abspielen, Bots verbinden und Warteschlangen verwalten.", "index.js", "style.css", 50),
                 mapOf("index.js" to "web/index.js", "style.css" to "web/style.css", "video.js" to "web/video.js", "preview.js" to "web/preview.js", "persistence.js" to "web/persistence.js"))
         }
-        if (profiles.list().isNotEmpty()) {
-            busy.set(true)
+        if (startupProfiles.isNotEmpty()) {
             worker.execute {
                 try {
-                    profiles.list().forEach { profile ->
+                    startupProfiles.forEach { profile ->
                         if (!stopping.get()) runCatching { connectProfile(profile) }.onFailure {
                             restoreErrors[profile.kind to profile.id] = "Automatischer Start fehlgeschlagen. Channel, Quelle und Verbindung prüfen und erneut verbinden."
                             logger.warning("Permanenter ${profile.kind}-Bot ${profile.id} konnte nicht starten (${it.javaClass.simpleName}).")

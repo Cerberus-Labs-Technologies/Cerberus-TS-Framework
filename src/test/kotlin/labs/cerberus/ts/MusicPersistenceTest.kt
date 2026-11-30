@@ -21,6 +21,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.sound.sampled.*
 import kotlin.test.*
 
@@ -32,6 +34,9 @@ class MusicPersistenceTest {
     private val passwords = ConcurrentHashMap<String, String>()
     private val packets = ConcurrentHashMap.newKeySet<String>()
     private val fail = ConcurrentHashMap.newKeySet<String>()
+    private val block = AtomicBoolean()
+    private val connecting = CountDownLatch(1)
+    private val release = CountDownLatch(1)
     private fun eventually(condition: () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8)
         var satisfied = condition()
@@ -70,6 +75,7 @@ class MusicPersistenceTest {
             override val id = "restart-fixture"
             override fun connect(host: String, port: Int, identity: String, nickname: String, password: String?): VoiceConnection {
                 check(nickname !in fail) { "Fixture connection failed" }
+                if (block.get()) { connecting.countDown(); check(release.await(5, TimeUnit.SECONDS)) }
                 return object : VoiceConnection {
                     override var isConnected = true
                     override val clientId = 42
@@ -160,6 +166,20 @@ class MusicPersistenceTest {
             assertTrue(mapper.readTree(Files.readString(directory.resolve("data/music/bots.json")))["bots"].isEmpty)
         }
         session().use { s -> assertTrue(s.bots().isEmpty) }
+    }
+    @Test fun `startup reserves the write worker until saved bots are connected`() {
+        prepare()
+        session().use { s -> s.post("/bots", """{"id":"radio","channelId":7,"nickname":"Radio","permanent":true}""") }
+        block.set(true)
+        try {
+            session().use { s ->
+                assertTrue(connecting.await(5, TimeUnit.SECONDS))
+                assertEquals(409, s.request("POST", "/bots", """{"id":"guest","channelId":7}""").statusCode())
+                release.countDown()
+                eventually { s.request("POST", "/bots/radio/settings", """{"permanent":true}""").statusCode() == 200 }
+                assertEquals(listOf("radio"), s.music.list().map { it.id })
+            }
+        } finally { release.countDown() }
     }
     @Test fun `one failed startup preserves the profile and does not block another bot or manual retry`() {
         prepare()
