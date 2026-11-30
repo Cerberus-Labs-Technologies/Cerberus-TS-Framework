@@ -57,6 +57,8 @@ async function api(
   return response.status === 204 ? null : response.json();
 }
 async function login(token = metadata.admin) {
+  await page.locator(".auth-legacy > summary").waitFor();
+  if (await page.locator(".auth-legacy:not([open]) > summary").isVisible()) await page.locator(".auth-legacy > summary").click();
   await page.getByLabel("Zugriffstoken", { exact: true }).fill(token);
   await page.getByRole("button", { name: "Mit Token anmelden" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
@@ -181,7 +183,7 @@ try {
       await page.getByLabel("Ziel-Channel", { exact: true }).selectOption("3");
       await click("In Channel verschieben");
       await expect(page.locator("#music-notice")).toHaveText(
-        "Musik-Bot verschoben.",
+        "Bot-Channel aktualisiert.",
       );
     },
   );
@@ -251,7 +253,7 @@ try {
     "disconnect selected bot removes its actual voice connection",
     async () => {
       if ((await page.locator('#music-connection-details').getAttribute('open')) === null) await page.locator('#music-connection-details summary').click();
-      await click("Bot trennen");
+      await click("Bot entfernen");
       await expect(page.locator("#music-empty")).toBeVisible();
       assert.deepEqual(await api("/bots"), []);
     },

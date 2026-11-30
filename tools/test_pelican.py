@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import http.cookiejar
 import urllib.error
 import urllib.request
 
@@ -215,11 +216,36 @@ def smoke(distribution=None,image=None):
             with urllib.request.urlopen(request,timeout=10) as response:
                 assert response.status==200
                 json.load(response)
+            process.stdin.write('web-setup\n');process.stdin.flush()
+            setup=until(lambda line:line.startswith('Einrichtungscode (')).strip().rsplit(': ',1)[1]
+            assert re.fullmatch(r'[A-Za-z0-9_-]{43}',setup)
+            cookies=http.cookiejar.CookieJar()
+            browser=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookies))
+            def auth_request(path,body=None,csrf=None):
+                headers={'X-Cerberus-Client':'web'}
+                if body is not None:headers['Content-Type']='application/json'
+                if csrf:headers['X-CSRF-Token']=csrf
+                request=urllib.request.Request(url+path,data=json.dumps(body).encode() if body is not None else None,headers=headers)
+                return browser.open(request,timeout=15)
+            with auth_request('/api/auth/register',{'username':'runtime-admin','password':'runtime-only fixture password','setupCode':setup}) as response:
+                assert response.status==201
+            with auth_request('/api/auth/login',{'username':'runtime-admin','password':'runtime-only fixture password','remember':True}) as response:
+                session=json.load(response)
+                assert session['user']['role']=='ADMIN'
+            for path in ['/api/web/status','/api/auth/session']:
+                with auth_request(path) as response:assert response.status==200
+            try:auth_request('/api/auth/logout',{})
+            except urllib.error.HTTPError as error:assert error.code==403
+            else:raise AssertionError('Cookie write without CSRF was accepted')
+            with auth_request('/api/auth/logout',{},session['csrfToken']) as response:assert response.status==204
+            try:auth_request('/api/web/status')
+            except urllib.error.HTTPError as error:assert error.code==401
+            else:raise AssertionError('Logged-out cookie session remained valid')
             process.stdin.write('stop\n');process.stdin.flush();process.wait(timeout=30)
             assert process.returncode==0, 'Runtime exited unsuccessfully'
             worker.join(timeout=5)
             if not failure.empty():raise failure.get()
-            print('Pelican runtime smoke passed: plugin-independent readiness, web allocation, token authentication, console stop.')
+            print('Pelican runtime smoke passed: plugin-independent readiness, web allocation, token and account authentication, cookie session, CSRF, logout, console stop.')
         finally:
             if process.poll() is None:process.terminate()
             try:process.wait(timeout=10)

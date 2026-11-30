@@ -22,6 +22,8 @@ async function api(path, body, method = body ? 'POST' : 'GET', token = metadata.
 }
 const media = (path, body, method) => api('/api/plugins/music'+path,body,method);
 async function login() {
+ await page.locator(".auth-legacy > summary").waitFor();
+  if (await page.locator(".auth-legacy:not([open]) > summary").isVisible()) await page.locator(".auth-legacy > summary").click();
  await page.getByLabel('Zugriffstoken',{exact:true}).fill(metadata.admin);
  await page.getByRole('button',{name:'Mit Token anmelden',exact:true}).click();
  await expect(page.getByLabel('Zugriffstoken',{exact:true})).toHaveCount(0);

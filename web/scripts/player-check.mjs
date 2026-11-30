@@ -15,7 +15,10 @@ async function check(name,work){try{await work();checks.push({name,passed:true})
 const frames=()=>page.locator('#video-screen').evaluate(v=>v.getVideoPlaybackQuality().totalVideoFrames);
 try{
  await api('/video/previewqa',null,'DELETE');
- await page.goto(base);await page.getByLabel('Zugriffstoken',{exact:true}).fill(meta.admin);await page.getByRole('button',{name:'Mit Token anmelden',exact:true}).click();
+ await page.goto(base);
+ await page.locator(".auth-legacy > summary").waitFor();
+  if (await page.locator(".auth-legacy:not([open]) > summary").isVisible()) await page.locator(".auth-legacy > summary").click();
+ await page.getByLabel('Zugriffstoken',{exact:true}).fill(meta.admin);await page.getByRole('button',{name:'Mit Token anmelden',exact:true}).click();
  await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('link',{name:'Musik-Bots',exact:true}).click();await page.getByRole('button',{name:'Video-Bots',exact:true}).click();
  await check('connect video bot through real Kotlin HTTP and production media worker',async()=>{if((await page.locator('#video-create-details').getAttribute('open'))===null)await page.locator('#video-create-details summary').click();await page.getByLabel('Video-Bot-ID',{exact:true}).fill('previewqa');await page.getByLabel('Video-Anzeigename',{exact:true}).fill('Player QA');await page.getByRole('button',{name:'Video-Bot verbinden',exact:true}).click();await expect(page.locator('#video-notice')).toHaveText('Video-Bot verbunden.',{timeout:30000});});
  await check('current title matches actual playback',async()=>{await page.getByLabel('Videoquelle',{exact:true}).fill('clip.mp4');await page.getByRole('button',{name:'Video jetzt abspielen',exact:true}).click();await expect(page.locator('#video-phase')).toHaveText('Stream läuft',{timeout:20000});await expect(page.locator('#video-title')).toHaveText('clip.mp4');});

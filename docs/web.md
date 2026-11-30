@@ -6,9 +6,31 @@ Das Webinterface wird mit dem Framework gebaut und aus dessen JAR ausgeliefert. 
 
 Die geladene Standardkonfiguration aktiviert die Oberfläche auf `127.0.0.1:24875`. `web.enabled=false` schaltet sie aus. `web.host` und `web.port` bestimmen den Listener; ein explizites `rest.port` verwendet stattdessen den gemeinsamen REST-Listener samt `rest.host`.
 
-Den Bot mit `--console` starten und in seiner lokalen Konsole `web-token` eingeben. Das ausgegebene Token gilt 24 Stunden und erlaubt die Verwaltungs- und Plugin-APIs. Die Anmeldung prüft das Token gegen `/api/web/status`. Die Oberfläche hält es nur im Arbeitsspeicher; Neuladen oder Abmelden beendet diese Browseranmeldung. Das Token wird weder in der URL noch in LocalStorage, SessionStorage oder Cookies gespeichert. Serverseitig bleibt es bis zum Ablauf oder Widerruf gültig.
+### Benutzerkonten einrichten
 
-Die HTML-Seite und ausdrücklich registrierte Assets sind öffentlich. API-Aufrufe benötigen passende Bearer-Scopes. Ein reines Lesetoken kann mit `TokenService.generate(setOf("GET /api/web/*", "GET /api/plugins/*"), duration)` erstellt werden. Externer Zugriff kann über einen HTTPS-Reverse-Proxy erfolgen; der Listener bleibt standardmäßig lokal. Konfigurationspasswörter werden von der Verwaltungs-API nicht ausgeliefert.
+1. In der lokalen Framework- oder Pelikan-Konsole einmalig **`web-setup`** eingeben. Der Einrichtungscode gilt 15 Minuten und lässt sich nur erstellen, solange noch kein Web-Konto existiert.
+2. Die Oberfläche öffnen und unter **Admin-Konto einrichten** Benutzername, Passwort (mindestens 12 Zeichen), Passwortwiederholung und Einrichtungscode eingeben. Dieses Konto erhält Administratorrechte. Der Code wird verbraucht.
+3. Danach mit Benutzername und Passwort anmelden. **Angemeldet bleiben** ist standardmäßig aktiv und speichert eine Sitzung für maximal 30 Tage. Neuladen und Framework-Neustarts erhalten diese Anmeldung. Ohne diese Auswahl gilt eine Browser-Sitzung mit höchstens zwölf Stunden Laufzeit.
+
+Weitere Nutzer können **Noch kein Konto? Registrieren** auswählen. Neue Konten warten auf Freigabe und haben vorher keinen API-Zugriff. Unter **Benutzer & Konto** können Administratoren sie aktivieren, ihre Rolle setzen, deaktivieren oder löschen. Es gibt folgende Rollen:
+
+| Rolle | Rechte |
+| --- | --- |
+| Administrator | Server, Gruppen, Plugins, Musik-/Videobots und Web-Benutzer verwalten |
+| Musiksteuerung | Web-/Plugin-Daten lesen und die Audio-/Videobots des Musik-Plugins vollständig steuern; keine Server-, Plugin- oder Benutzerverwaltung |
+| Lesen | Ausschließlich GET-/HEAD-Aufrufe der Web-/Plugin-APIs; keine Schreibaktionen oder neue Video-Vorschau-Sitzungen |
+
+Rechteänderungen, Deaktivierung und Löschung widerrufen alle Sitzungen des betroffenen Kontos. Der letzte aktive Administrator kann weder entfernt noch herabgestuft werden. Jeder aktive Nutzer kann unter **Konto** sein eigenes Passwort ändern; dabei werden alle alten Sitzungen beendet und die aktuelle durch eine neue ersetzt. Eine vergessene Anmeldung lässt sich in der lokalen Konsole mit **`web-reset-password <Benutzername>`** zurücksetzen. Das neue Passwort wird nur dort ausgegeben; anschließend kann es im Webinterface geändert werden.
+
+Web-Konten und Sitzungen liegen unter `<data.directory>/web/accounts.json` und gehören zur Datensicherung. Passwörter werden mit Argon2id (19 MiB, zwei Durchläufe, eine Lane) und individuellen Salts gespeichert; Session-IDs werden ausschließlich gehasht gespeichert. Die Datei erhält auf POSIX-Systemen Modus `0600`. Im Browser liegt die zufällige Sitzungs-ID in einem Host-Cookie mit `HttpOnly`, `SameSite=Lax` und `Path=/`, nie in LocalStorage, SessionStorage oder der URL. CSRF-Prüfungen schützen Cookie-Schreibzugriffe; Rollenprüfungen gelten auch für Plugin-APIs. Anmeldeversuche und gleichzeitige Passwortprüfungen sind begrenzt. Die Parameter orientieren sich an den [OWASP-Hinweisen zur Passwortspeicherung](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) und [Sitzungsverwaltung](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
+
+Für externen Zugriff einen **HTTPS-Reverse-Proxy** verwenden. Bei einem Proxy kann **`CERBERUS_WEB_PUBLIC_URL=https://bot.example.org`** auf die öffentliche Herkunft gesetzt werden (ohne Unterpfad). Damit prüft die Anmeldung diese Herkunft und setzt `Secure` für das Cookie, auch wenn intern HTTP verwendet wird. Ohne diese Variable muss der Proxy den ursprünglichen Host beibehalten; HTTPS-Ursprünge bei Login-/Schreibaufrufen setzen ebenfalls `Secure`. Weitergereichte IP-/Proto-Header werden nicht ungeprüft vertraut. Rate-Limits zählen die tatsächliche TCP-Gegenstelle, bei einem Proxy also dessen gemeinsame Adresse.
+
+### Bestehende API-Tokens
+
+Programmierschnittstellen unterstützen weiterhin die bisherigen Bearer-Scopes. `web-token` in der lokalen Konsole erzeugt wie bisher einen auf 24 Stunden begrenzten API-Zugang; er wird nicht benötigt, um sich mit einem Benutzerkonto anzumelden. Die eingeklappte Option **Bestehenden API-Token verwenden** dient vorhandenen Zugängen und hält den Token weiterhin nur im Arbeitsspeicher. Diese alternative Anmeldung endet beim Reload.
+
+Die HTML-Seite und registrierte Assets sind öffentlich. Geschützte Web-/Plugin-APIs akzeptieren eine berechtigte Sitzung oder passende Bearer-Scopes. Ein reines Lesetoken kann mit `TokenService.generate(setOf("GET /api/web/*", "GET /api/plugins/*"), duration)` erstellt werden. API-Tokens sind eigenständige Zugänge und nicht an Web-Konten gebunden. Konfigurationspasswörter werden nicht ausgeliefert. Cookiesitzungen geben nur die Rechte ihrer aktuellen Rolle weiter; ein ausdrücklich gesendeter Bearer-Header wird separat geprüft und fällt bei einem Fehler nicht auf eine möglicherweise vorhandene Cookie-Sitzung zurück.
 
 Oben rechts lässt sich das **Farbschema** auf **Hell**, **Dunkel** oder **System** setzen, auch auf der Anmeldeseite. Die Auswahl wird im jeweiligen Browser gespeichert. **System** folgt dem Farbschema des Betriebssystems; Musik-/Videoplayer, Plugin-Verwaltung und Servereditoren verwenden dasselbe Schema.
 
@@ -34,8 +56,7 @@ Die Liste bietet IDs der verbundenen Clients an. Channelgruppen benötigen zusä
 **Zurücksetzen** setzt eine explizite Zuweisung auf die Standard-Channelgruppe des Servers zurück.
 Gruppen mit Zuweisungen werden nur gelöscht, wenn **Auch vorhandene Zuweisungen entfernen** gewählt wurde.
 
-Webzugriff verwendet die Bearer-Scopes des Tokens. `web-token` erlaubt Verwaltungsaktionen;
-ein reines GET-Token liest weiter, kann aber keine Änderungen speichern (HTTP 401).
+Webzugriff verwendet die Rolle des angemeldeten Kontos beziehungsweise die Bearer-Scopes eines API-Tokens. Administratoren dürfen Verwaltungsaktionen ausführen; Lesekonten erhalten bei Schreibzugriffen HTTP 403, reine GET-Tokens wie bisher HTTP 401.
 Zusätzlich gelten alle TeamSpeak-Rechte der Query-Verbindung. Fehlende Query-Rechte ergeben HTTP 403.
 Gleichzeitige Verwaltungsaktionen, veraltete Channel-Entwürfe und serverseitige Konflikte ergeben HTTP 409.
 Formularentwürfe bleiben beim Polling erhalten; **Daten aktualisieren** lädt sie ausdrücklich neu.
@@ -151,3 +172,8 @@ Der aktuelle Funktions-, TS6-, Container- und Darstellungsnachweis steht in [Web
 `web/scripts/persistence-theme-check.mjs <metadata.json> <report.json>` prüft permanente Audio-/Videoprofile, Plugin-Deaktivierung und erneutes Aktivieren, temporäre Bots, erhaltene Formulareingaben, GET-Token und die Farbschemata bei 320 bis 1440 Pixeln. Dafür den normalen `tools/WebPreview.java` im Modus `fixture` mit `CERBERUS_VIDEO_HELPER="$PWD/video/test/fixtures/profile-worker.mjs"` starten. `./gradlew videoInstall` stellt zuvor die Verfügbarkeitserkennung bereit; Node und FFmpeg müssen im PATH liegen (oder `CERBERUS_MUSIC_FFMPEG` setzen). Der Test erzeugt selbst eine lokale WAV-Datei.
 
 Der Video-Fixture sendet nur simulierten Status über die echte Worker-IPC und baut keine TeamSpeak-Verbindung auf. Der Browsertest prüft damit Profilverwaltung und Bedienung, keine Videoübertragung. Screenshots liegen standardmäßig unter `/private/tmp/cerberus-persistence-qa`, alternativ im Verzeichnis `CERBERUS_QA_SHOTS`. Die JVM-Tests `MusicPersistenceTest` prüfen zusätzlich vollständige neue Service-Instanzen nach einem Neustart, tatsächlich dekodiertes Audio, gespeicherte Channel-Passwörter und Lautstärke sowie fehlgeschlagene Starts mit Channel-Korrektur und erneutem Verbinden.
+
+
+### Registrierung und Sitzungen prüfen
+
+`web/scripts/auth-check.mjs <metadata.json> <report.json>` prüft die erste Admin-Einrichtung, Selbstregistrierung mit Freigabe, Rollen, Cookie-Anmeldung an Plugin-APIs, Reload einer Plugin-Seite, Passwortänderung mit Sitzungswiderruf, Deaktivierung und Abmeldung sowie mobile helle/dunkle Formulare. Es akzeptiert ausschließlich den isolierten Fixture-Modus und verwendet den einmaligen Einrichtungscode `setup` aus der privaten Metadatei des aktuellen `tools/WebPreview.java`. Nur auf einem frischen Fixture ohne vorhandene Konten ausführen. Die JVM-Tests `WebAuthTest` prüfen zudem neue Service-Instanzen nach Neustart, Ablaufzeiten, CSRF, Herkunftsprüfungen, Request-Limits und Bearer-Kompatibilität. Berichte enthalten keine Zugangsdaten.

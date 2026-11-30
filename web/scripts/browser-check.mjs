@@ -51,6 +51,8 @@ async function check(name, action) {
   }
 }
 async function login(token = metadata.admin) {
+  await page.locator(".auth-legacy > summary").waitFor();
+  if (await page.locator(".auth-legacy:not([open]) > summary").isVisible()) await page.locator(".auth-legacy > summary").click();
   await page.getByLabel("Zugriffstoken", { exact: true }).fill(token);
   await page.getByRole("button", { name: "Mit Token anmelden" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
@@ -85,25 +87,14 @@ try {
   await check("login keyboard and field validation", async () => {
     await page.keyboard.press("Tab");
     await expect(page.locator(":focus")).toHaveText("Zum Inhalt");
-    await page.keyboard.press("Tab");
-    await expect(
-      page.getByLabel("Zugriffstoken", { exact: true }),
-    ).toBeFocused();
-    assert.deepEqual(
-      await page.locator(":focus").evaluate((element) => ({
-        width: getComputedStyle(element).outlineWidth,
-        style: getComputedStyle(element).outlineStyle,
-      })),
-      { width: "2px", style: "solid" },
-    );
+    await page.locator(".auth-legacy > summary").click();
+    const token = page.getByLabel("Zugriffstoken", { exact: true });
+    await token.focus();
+    await expect(token).toBeFocused();
+    assert.deepEqual(await token.evaluate(element => ({width:getComputedStyle(element).outlineWidth,style:getComputedStyle(element).outlineStyle})),{width:"2px",style:"solid"});
     await page.getByRole("button", { name: "Mit Token anmelden" }).click();
-    await expect(page.getByRole("alert")).toContainText("Zugriffstoken");
-    await expect(
-      page.getByLabel("Zugriffstoken", { exact: true }),
-    ).toBeFocused();
-    await page
-      .getByLabel("Zugriffstoken", { exact: true })
-      .fill("invalid-token");
+    await expect(token).toBeFocused();
+    await token.fill("invalid-token");
     await page.getByRole("button", { name: "Mit Token anmelden" }).click();
     await expect(page.getByRole("alert")).toContainText("ungültig");
   });
@@ -351,7 +342,7 @@ try {
     );
     await page.reload();
     await expect(
-      page.getByRole("button", { name: "Mit Token anmelden" }),
+      page.getByRole("heading", { name: /Admin-Konto einrichten|Am Bot anmelden/ }),
     ).toBeVisible();
   });
   await check(

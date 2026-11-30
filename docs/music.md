@@ -41,7 +41,7 @@ Private Nachrichten direkt an einen Voice-Musik-Bot werden bislang nicht als Bef
 ## Steuerung im Webinterface
 
 Das `music`-Plugin registriert bei aktiviertem Webinterface die Seite **Musik-Bots** in der Navigation.
-In der Framework- beziehungsweise Pelican-Konsole `web-token` eingeben und mit dem Token anmelden.
+Einmalig mit `web-setup` aus der Framework-/Pelikan-Konsole ein Admin-Konto einrichten und danach mit Benutzername und Passwort anmelden.
 Das gebündelte Pelican-Image enthält Plugin und Oberfläche; `CERBERUS_BUNDLED_PLUGINS` muss `music` enthalten.
 
 1. Unter **Bot verbinden** eine Bot-ID, optional einen Anzeigenamen und den Start-Channel wählen.
@@ -56,8 +56,7 @@ Titel, Künstler, Radiosender, Wiedergabe- und Anzeigefehler sowie die Warteschl
 aktualisiert. Ungesendete Formulareingaben bleiben dabei erhalten. Eine angenommene Wiedergabeaktion bedeutet,
 dass die Quelle im Hintergrund geladen wird; Fehler bei FFmpeg oder YouTube erscheinen anschließend beim Bot.
 
-Webzugriff verwendet die Bearer-Scopes des Tokens, unabhängig von TeamSpeak-UID und `cerberus.music.control`.
-Das lokale `web-token` erlaubt die Steuerung. Ein Token mit ausschließlich GET-Scopes darf Status und Channels
+Webzugriff verwendet die Web-Kontorolle beziehungsweise die Bearer-Scopes eines API-Tokens, unabhängig von TeamSpeak-UID und `cerberus.music.control`. Die Rollen Administrator und Musiksteuerung erlauben die Bedienung. Das lokale `web-token` bleibt für bestehende API-Zugänge verfügbar. Ein Token mit ausschließlich GET-Scopes darf Status und Channels
 lesen, erhält bei Änderungen aber HTTP 401. Gleichzeitige Web-/Chat-Schreibaktionen erhalten HTTP 409;
 es gibt keine unbegrenzte Befehlswarteschlange. Beim Entladen des Plugins verschwinden Seite und API,
 und die von diesem Plugin erstellten Bots werden getrennt.

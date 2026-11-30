@@ -92,8 +92,10 @@ public class WebPreview {
       while (bot.getState() != labs.cerberus.ts.event.BotState.CONNECTED && !bot.getFailed() && System.nanoTime() < deadline) Thread.sleep(50);
       if (bot.getState() != labs.cerberus.ts.event.BotState.CONNECTED) throw new IllegalStateException("Preview connection failed");
       var metadata = base.resolve("metadata.json");
-      Files.writeString(metadata, new ObjectMapper().writeValueAsString(Map.of("url", "http://127.0.0.1:5178/", "mode", mode,
-        "admin", admin, "read", read, "data", base.resolve("data").toString())));
+      var metadataValues = new LinkedHashMap<String, Object>(Map.of("url", "http://127.0.0.1:5178/", "mode", mode,
+        "admin", admin, "read", read, "data", base.resolve("data").toString()));
+      if (mode.equals("fixture")) metadataValues.put("setup", Objects.requireNonNull(bot.getWebAccounts()).setupCode());
+      Files.writeString(metadata, new ObjectMapper().writeValueAsString(metadataValues));
       Files.setPosixFilePermissions(metadata, PosixFilePermissions.fromString("rw-------"));
       System.out.println("WEB_READY mode="+mode+" url=http://127.0.0.1:5178/ metadata="+metadata);
       var input = new BufferedReader(new InputStreamReader(System.in));

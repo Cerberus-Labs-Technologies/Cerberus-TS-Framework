@@ -27,6 +27,7 @@ class CerberusBot @JvmOverloads constructor(val config: BotConfig,
     val permissions = PermissionService(config.dataDirectory.resolve("permissions.json"))
     val profiles = ProfileService(config.dataDirectory.resolve("profiles.json"), events)
     val localization = LocalizationService(directory = config.dataDirectory.resolve("localization"))
+    val webAccounts = if (config.webEnabled) labs.cerberus.ts.web.WebAccounts(config.dataDirectory.resolve("web/accounts.json")) else null
     val tokens = TokenService(config.dataDirectory.resolve("tokens.json"))
     val commands = CommandService(server, permissions, config.commandPrefix, localization)
     val music = MusicService(config.dataDirectory.resolve("music"), config.music, voiceProvider)
@@ -92,6 +93,16 @@ class CerberusBot @JvmOverloads constructor(val config: BotConfig,
                 RestResponse(if (server.isConnected) 200 else 503, mapOf("state" to state.name, "connected" to server.isConnected))
             })
             if (web != null) {
+                resources.own(labs.cerberus.ts.web.WebAuthApi(webAccounts!!, rest))
+                resources.own(commands.register("web-setup", "Create a first-admin setup code (local console only)", "cerberus.web.admin") { command ->
+                    require(command.clientId == null) { "Web-Einrichtung nur in der lokalen Konsole." }
+                    command.reply("Einrichtungscode (15 Minuten gültig): ${webAccounts.setupCode()}")
+                })
+                resources.own(commands.register("web-reset-password", "Reset a web user's password (local console only)", "cerberus.web.admin") { command ->
+                    require(command.clientId == null) { "Passwort-Zurücksetzen nur in der lokalen Konsole." }
+                    require(command.parsed.arguments.size == 1) { "web-reset-password <Benutzername>" }
+                    command.reply("Neues Passwort: ${webAccounts.resetPassword(command.parsed.arguments.single())}")
+                })
                 resources.own(labs.cerberus.ts.web.WebControlApi(this, rest))
                 resources.own(commands.register("web-token", "Create a web access token (local console only)", "cerberus.web.admin") { command ->
                     require(command.clientId == null) { "Web-Zugriffstokens werden nur in der lokalen Konsole erstellt." }

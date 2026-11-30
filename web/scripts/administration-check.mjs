@@ -50,6 +50,8 @@ async function api(endpoint, body, method = body ? "POST" : "GET") {
   return response.status === 204 ? null : response.json();
 }
 async function login(token = metadata.admin) {
+  await page.locator(".auth-legacy > summary").waitFor();
+  if (await page.locator(".auth-legacy:not([open]) > summary").isVisible()) await page.locator(".auth-legacy > summary").click();
   await page.getByLabel("Zugriffstoken", { exact: true }).fill(token);
   await page.getByRole("button", { name: "Mit Token anmelden" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(

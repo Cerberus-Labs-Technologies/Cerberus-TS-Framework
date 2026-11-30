@@ -6,22 +6,24 @@ export class ApiError extends Error {
 export type Api = {
   request<T>(path: string, options?: RequestInit): Promise<T>
 }
-export function createApi(token: string): Api {
+export function createApi(auth: string | {csrfToken: string}): Api {
   return {
     async request<T>(path: string, options: RequestInit = {}): Promise<T> {
       if (!path.startsWith("/api/") || path.includes("..")) throw new Error("Ungültiger API-Pfad")
       const headers = new Headers(options.headers)
-      headers.set("Authorization", `Bearer ${token}`)
+      if (typeof auth === "string") headers.set("Authorization", `Bearer ${auth}`)
+      else if ((options.method || "GET") !== "GET") headers.set("X-CSRF-Token", auth.csrfToken)
       if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json")
       let response: Response
-      try { response = await fetch(path, { ...options, headers, credentials: "omit", cache: "no-store" }) }
+      try { response = await fetch(path, { ...options, headers, credentials: typeof auth === "string" ? "omit" : "same-origin", cache: "no-store" }) }
       catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") throw error
         throw new ApiError(0, "Der Bot ist nicht erreichbar. Prüfe die Verbindung.")
       }
       if (!response.ok) {
         const value = await response.json().catch(() => null)
-        throw new ApiError(response.status, response.status === 401 ? "Dein Token ist ungültig, abgelaufen oder für diese Aktion nicht berechtigt." : value?.error ?? `Anfrage fehlgeschlagen (${response.status}).`)
+        if (response.status === 401 && typeof auth !== "string") window.dispatchEvent(new Event("cerberus-session-expired"))
+        throw new ApiError(response.status, response.status === 401 ? (typeof auth === "string" ? "Dein Token ist ungültig, abgelaufen oder für diese Aktion nicht berechtigt." : "Deine Sitzung ist abgelaufen. Bitte erneut anmelden.") : value?.error ?? `Anfrage fehlgeschlagen (${response.status}).`)
       }
       return response.status === 204 ? undefined as T : await response.json() as T
     },

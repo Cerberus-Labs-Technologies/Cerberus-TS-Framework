@@ -45,6 +45,8 @@ async function plugins() {
   return response.json();
 }
 async function login(token = meta.admin) {
+  await page.locator(".auth-legacy > summary").waitFor();
+  if (await page.locator(".auth-legacy:not([open]) > summary").isVisible()) await page.locator(".auth-legacy > summary").click();
   await page.getByLabel("Zugriffstoken", { exact: true }).fill(token);
   await page
     .getByRole("button", { name: "Mit Token anmelden", exact: true })

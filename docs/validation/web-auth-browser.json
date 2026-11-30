@@ -1,0 +1,42 @@
+{
+  "mode": "isolated-framework-fixture",
+  "checks": [
+    {
+      "name": "First administrator is established through the setup form",
+      "passed": true
+    },
+    {
+      "name": "Reload restores the account and current plugin route without a token",
+      "passed": true
+    },
+    {
+      "name": "Public registration waits for admin approval",
+      "passed": true
+    },
+    {
+      "name": "Administrator approves the new user with limited music rights",
+      "passed": true
+    },
+    {
+      "name": "Cookie-authenticated music actions work through the plugin UI",
+      "passed": true
+    },
+    {
+      "name": "Account and registration forms fit mobile tablet and desktop in both themes",
+      "passed": true
+    },
+    {
+      "name": "Password change replaces the current session and revokes another device",
+      "passed": true
+    },
+    {
+      "name": "Disabling a user terminates its active UI session",
+      "passed": true
+    },
+    {
+      "name": "Logout clears the session and a reload stays logged out",
+      "passed": true
+    }
+  ],
+  "browserErrors": []
+}

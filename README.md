@@ -60,7 +60,7 @@ Siehe [offizielle TS6-Konfiguration](https://github.com/teamspeak/teamspeak6-ser
 - Config-/Locale-/Transport-Injection, kategorisierte JSON-/YAML-Dateien, persistente Übersetzungs-Units und UID-Sprachpräferenzen; siehe [Konfiguration und Lokalisierung](docs/configuration.md).
 - UID-basierte Benachrichtigungen mit Dringlichkeits-/Lebensdauer-Filtern sowie MailBuilder, MIME-Anhängen und benannten asynchronen SMTP-Transporten mit TLS und automatisch geladenen JSON-/YAML-Units; siehe [SMTP](docs/mail.md).
 - Optionaler REST-Server mit Bearer-Tokens, Ablaufzeit und Method-/Pfad-Scopes. Token-Dateien speichern SHA-256-Hashes.
-- [Webinterface](docs/web.md) mit echten Botdaten, Token-Anmeldung und durch Plugins ergänzbaren Seiten, Assets und APIs.
+- [Webinterface](docs/web.md) mit Benutzerregistrierung, Admin-Freigabe, Rollen und dauerhaften Sitzungen sowie durch Plugins ergänzbaren Seiten, Assets und APIs.
 - Mehrere Musik-Bots mit eigenen Voice-Identitäten, Dateien, HTTP-/Radio-Streams, YouTube, Queue, Pause und Lautstärke; siehe [Musik-Bots](docs/music.md).
 - TS6-Video-Bots als Vorschau mit YouTube, Videodateien, Websteuerung und synchronem VP8-/Opus-Stream; siehe [Video-Bots und Pelican-UDP-Einrichtung](docs/video.md).
 - Optionales [Server-Setup-Plugin](docs/server-setup.md): Community-Aufbau mit Channels, Server-/Channelgruppen, YAML-Abgleich beim Start und geschütztem Entfernen eigener Objekte.
@@ -119,7 +119,7 @@ Die vollständige Anleitung mit Projektstruktur und Imports steht in [docs/plugi
 ## REST
 
 `rest.port` aktiviert den Server, standardmäßig an `127.0.0.1`. Ein vorgeschalteter HTTPS-Proxy kann externen Zugriff übernehmen.
-`route()`-Routen einschließlich `/health` benötigen ein Bearer-Token. Explizite öffentliche Routen stellen beispielsweise die Web-Anmeldeseite und ihre Assets bereit; Verwaltungs-APIs bleiben geschützt. Ein Plugin kann ein Token erzeugen:
+`route()`-Routen sind geschützt. Web-/Plugin-APIs akzeptieren berechtigte Benutzersitzungen oder Bearer-Tokens; andere Routen wie `/health` benötigen weiterhin ein Bearer-Token. Explizite öffentliche Routen stellen beispielsweise die Web-Anmeldeseite und ihre Assets bereit; Verwaltungs-APIs bleiben geschützt. Ein Plugin kann ein Token erzeugen:
 
 ```kotlin
 val token = getService(TokenService::class.java).generate(

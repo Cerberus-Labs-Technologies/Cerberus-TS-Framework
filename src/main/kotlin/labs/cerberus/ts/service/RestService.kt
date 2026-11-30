@@ -14,6 +14,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 data class RestRequest @JvmOverloads constructor(val method: String, val path: String, val query: String?, val body: ByteArray,
     val pathParameters: Map<String, String> = emptyMap(), val headers: Map<String, List<String>> = emptyMap()) {
+    internal var remoteAddress: String = "unknown"
+    internal var secureTransport: Boolean = false
+    internal var sessionBearer: String? = null
     val queryParameters: Map<String, List<String>> by lazy {
         try {
             query?.takeIf(String::isNotEmpty)?.split('&')?.groupBy({ URLDecoder.decode(it.substringBefore('='), Charsets.UTF_8) },
@@ -54,6 +57,12 @@ class RestService(private val tokens: TokenService, database: DatabaseService? =
     private val concurrency = Semaphore(64)
     @Volatile private var http: HttpServer? = null
     private var closed = false
+    @Volatile private var sessionAuthentication: ((RestRequest) -> Boolean)? = null
+    @Synchronized internal fun authenticateSessions(authenticate: (RestRequest) -> Boolean): AutoCloseable {
+        check(sessionAuthentication == null && !closed)
+        sessionAuthentication = authenticate
+        return AutoCloseable { synchronized(this) { if (sessionAuthentication === authenticate) sessionAuthentication = null } }
+    }
     val port: Int? get() = http?.address?.port
 
     fun route(method: String, path: String, action: (RestRequest) -> RestResponse): AutoCloseable =
@@ -61,9 +70,11 @@ class RestService(private val tokens: TokenService, database: DatabaseService? =
     /** Large bodies are opt-in per authenticated route; all other endpoints retain their 1 MiB limit. */
     fun route(method: String, path: String, maximumBodyBytes: Int, action: (RestRequest) -> RestResponse): AutoCloseable =
         register(listOf(prepare(method, path, true, action, maximumBodyBytes)))
-    /** Public endpoints are explicit; existing route() calls always require a token. */
+    /** Public endpoints are explicit; route() calls always require authentication. */
     fun publicRoute(method: String, path: String, action: (RestRequest) -> RestResponse): AutoCloseable =
         register(listOf(prepare(method, path, false, action)))
+    fun publicRoute(method: String, path: String, maximumBodyBytes: Int, action: (RestRequest) -> RestResponse): AutoCloseable =
+        register(listOf(prepare(method, path, false, action, maximumBodyBytes)))
     fun registerController(controller: Any): AutoCloseable = registerController(controller, "")
     fun registerController(controller: Any, prefix: String): AutoCloseable = register(ControllerBindings.routes(controller, mapper, invocation).map {
         prepare(it.method, prefix + it.path, it.secured, it.handler)
@@ -102,18 +113,25 @@ class RestService(private val tokens: TokenService, database: DatabaseService? =
             try {
                 val path = exchange.requestURI.path
                 val route = routes.firstOrNull { it.method == exchange.requestMethod && it.match(path) != null }
+                val request = RestRequest(exchange.requestMethod, path, exchange.requestURI.rawQuery, byteArrayOf(),
+                    route?.match(path).orEmpty(), exchange.requestHeaders.entries.associate { it.key.lowercase() to it.value.toList() }).also {
+                    it.remoteAddress = exchange.remoteAddress.address.hostAddress
+                    it.secureTransport = exchange is com.sun.net.httpserver.HttpsExchange
+                }
                 val response = try {
                     when {
                         !accepted -> RestResponse(503, mapOf("error" to "Busy"))
                         !TokenService.validPath(path) || Regex("%(?:2f|5c|00)", RegexOption.IGNORE_CASE).containsMatchIn(exchange.requestURI.rawPath) -> RestResponse(400, mapOf("error" to "Invalid path"))
-                        (route?.secured != false) && !tokens.verify(exchange.requestHeaders.getFirst("Authorization")?.removePrefix("Bearer ").orEmpty(), exchange.requestMethod, path) ->
+                        (route?.secured != false) && !authorized(request) ->
                             RestResponse(401, mapOf("error" to "Unauthorized"))
                         route == null || !route.active.get() -> RestResponse(404, mapOf("error" to "Not found"))
                         else -> {
                             val body = exchange.requestBody.readNBytes(route.maximumBodyBytes + 1)
                             if (body.size > route.maximumBodyBytes) RestResponse(413, mapOf("error" to "Body too large"))
-                            else route.action(RestRequest(exchange.requestMethod, path, exchange.requestURI.rawQuery, body,
-                                route.match(path).orEmpty(), exchange.requestHeaders.entries.associate { it.key.lowercase() to it.value.toList() }))
+                            else route.action(request.copy(body = body, headers = request.headers +
+                                (request.sessionBearer?.let { mapOf("authorization" to listOf("Bearer $it")) } ?: emptyMap())).also {
+                                it.remoteAddress = request.remoteAddress; it.secureTransport = request.secureTransport
+                            })
                         }
                     }
                 } catch (e: RestException) { RestResponse(e.status, mapOf("error" to e.message)) }
@@ -128,6 +146,7 @@ class RestService(private val tokens: TokenService, database: DatabaseService? =
                 exchange.responseHeaders.set("Content-Type", contentType)
                 exchange.responseHeaders.set("X-Content-Type-Options", "nosniff")
                 response.headers.forEach { (name, value) -> exchange.responseHeaders.set(name, value) }
+                if (route?.secured == true || path.startsWith("/api/auth/")) exchange.responseHeaders.set("Cache-Control", "no-store")
                 val noBody = response.status in setOf(204, 304) || exchange.requestMethod == "HEAD"
                 exchange.sendResponseHeaders(response.status, if (noBody || bytes.isEmpty()) -1 else bytes.size.toLong())
                 if (!noBody && bytes.isNotEmpty()) exchange.responseBody.write(bytes)
@@ -136,6 +155,13 @@ class RestService(private val tokens: TokenService, database: DatabaseService? =
             } finally { exchange.close(); if (accepted) concurrency.release() }
         }
         try { server.start(); http = server } catch (e: Exception) { server.stop(0); throw e }
+    }
+
+    private fun authorized(request: RestRequest): Boolean {
+        val bearer = request.headers["authorization"]
+        if (bearer != null) return bearer.size == 1 && bearer.single().startsWith("Bearer ") &&
+            tokens.verify(bearer.single().removePrefix("Bearer "), request.method, request.path)
+        return sessionAuthentication?.invoke(request) == true
     }
 
     @Synchronized override fun close() {

@@ -1,3 +1,12 @@
+import { AuthPage } from "@/components/AuthPage";
+import { WebAccountsPage } from "@/components/WebAccountsPage";
+import {
+  authRequest,
+  roleName,
+  type WebSession,
+  type AuthStatus,
+} from "@/lib/auth";
+import { ApiError } from "@/lib/api";
 import { ThemeSelect } from "@/components/ThemeSelect";
 import { PluginsPage } from "@/components/PluginsPage";
 import { ChannelEditor, GroupsPage } from "@/components/Administration";
@@ -7,19 +16,17 @@ import {
   useMemo,
   useRef,
   useState,
-  type FormEvent,
   type ReactNode,
 } from "react";
 import {
-  ArrowRightIcon,
   CheckCircledIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  ArrowRightIcon,
   CubeIcon,
   DashboardIcon,
   ExitIcon,
   LayersIcon,
-  LockClosedIcon,
   MixerHorizontalIcon,
   PersonIcon,
   ReloadIcon,
@@ -78,137 +85,6 @@ function Mark({ compact = false }: { compact?: boolean }) {
         </span>
       )}
     </span>
-  );
-}
-function Login({ onLogin }: { onLogin: (token: string) => Promise<void> }) {
-  const [token, setToken] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string>();
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setError(undefined);
-    if (!token.trim()) {
-      setError("Gib deinen Zugriffstoken ein.");
-      document.getElementById("access-token")?.focus();
-      return;
-    }
-    setPending(true);
-    try {
-      await onLogin(token.trim());
-    } catch (error) {
-      setError(
-        error instanceof Error ? error.message : "Anmeldung fehlgeschlagen.",
-      );
-    } finally {
-      setPending(false);
-    }
-  }
-  return (
-    <div className="login-page">
-      <a className="skip-link" href="#login">
-        Zum Inhalt
-      </a>
-      <header className="login-header">
-        <Mark />
-        <ThemeSelect />
-      </header>
-      <main id="login" className="login-grid">
-        <section className="login-copy" aria-labelledby="login-title">
-          <p className="section-label">Cerberus TS 2.0</p>
-          <h1 id="login-title">
-            TeamSpeak-Verwaltung
-            <br />
-            <span className="text-muted-foreground">für deine Community.</span>
-          </h1>
-          <p className="max-w-md text-lg leading-relaxed text-muted-foreground">
-            Server, Channels und Plugins von Cerberus TS in einer gemeinsamen
-            Oberfläche.
-          </p>
-          <div
-            className="login-diagram"
-            aria-label="Cerberus TS verbindet TeamSpeak und die installierten Plugins"
-          >
-            <div className="diagram-node">
-              <SpeakerLoudIcon />
-              <span>TeamSpeak</span>
-            </div>
-            <span className="diagram-line" />
-            <div className="diagram-node diagram-core">
-              <img src="/favicon.svg" alt="" />
-              <span>Cerberus TS</span>
-            </div>
-            <span className="diagram-line" />
-            <div className="diagram-node">
-              <CubeIcon />
-              <span>Plugins</span>
-            </div>
-          </div>
-        </section>
-        <section className="login-form-section" aria-labelledby="sign-in-title">
-          <div className="login-lock">
-            <LockClosedIcon className="size-5" />
-          </div>
-          <h2
-            id="sign-in-title"
-            className="text-2xl font-medium tracking-tight"
-          >
-            Am Bot anmelden
-          </h2>
-          <p className="mt-2 text-muted-foreground">
-            Verwende einen Zugriffstoken aus der lokalen Bot-Konsole.
-          </p>
-          <form className="mt-8 space-y-5" onSubmit={submit}>
-            <div className="space-y-2">
-              <Label htmlFor="access-token">Zugriffstoken</Label>
-              <Input
-                id="access-token"
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                value={token}
-                onChange={(event) => setToken(event.target.value)}
-                aria-invalid={Boolean(error)}
-                aria-describedby={error ? "login-error" : "login-help"}
-                className="h-12 font-mono"
-              />
-              {error ? (
-                <p
-                  id="login-error"
-                  className="text-sm text-destructive"
-                  role="alert"
-                >
-                  {error}
-                </p>
-              ) : (
-                <p id="login-help" className="text-sm text-muted-foreground">
-                  Erstelle den Token in der Bot-Konsole mit{" "}
-                  <code>web-token</code>.
-                </p>
-              )}
-            </div>
-            <Button
-              type="submit"
-              className="h-12 w-full justify-between"
-              disabled={pending}
-            >
-              {pending ? "Anmeldung wird geprüft …" : "Mit Token anmelden"}
-              <ArrowRightIcon />
-            </Button>
-            <p role="status" aria-live="polite" className="sr-only">
-              {pending ? "Anmeldung wird geprüft." : ""}
-            </p>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              Dein Token bleibt für diese Sitzung im Arbeitsspeicher des
-              Browsers.
-            </p>
-          </form>
-        </section>
-      </main>
-      <footer className="login-footer">
-        <span>Cerberus Labs</span>
-        <span>TeamSpeak-Verwaltung mit Plugin-Erweiterungen</span>
-      </footer>
-    </div>
   );
 }
 function InlineError({
@@ -740,13 +616,19 @@ function ChannelsPage({ api, refresh }: { api: Api; refresh: number }) {
 }
 
 function Workspace({
-  token,
+  auth,
+  session,
+  onSession,
   onLogout,
+  onExpired,
 }: {
-  token: string;
+  auth: string | WebSession;
+  session?: WebSession;
+  onSession: (value: WebSession) => void;
   onLogout: () => void;
+  onExpired: () => void;
 }) {
-  const api = useMemo(() => createApi(token), [token]);
+  const api = useMemo(() => createApi(auth), [auth]);
   const [refresh, setRefresh] = useState(0);
   const status = useResource<Status>(api, "/api/web/status", refresh);
   const pages = useResource<PluginPage[]>(api, "/api/web/pages", refresh);
@@ -776,6 +658,15 @@ function Workspace({
     { path: "/channels", label: "Channels", icon: SpeakerLoudIcon },
     { path: "/groups", label: "Gruppen", icon: PersonIcon },
     { path: "/plugins", label: "Plugins", icon: CubeIcon },
+    ...(session
+      ? [
+          {
+            path: "/account",
+            label: session.user.role === "ADMIN" ? "Benutzer & Konto" : "Konto",
+            icon: PersonIcon,
+          },
+        ]
+      : []),
   ];
   const pluginPage = pages.data?.find(
     (page) => path === `/plugins/${page.plugin}/${page.id}`,
@@ -859,9 +750,13 @@ function Workspace({
         <Separator />
         <div className="mt-5 flex items-center gap-3">
           <span className="admin-avatar">CL</span>
-          <div className="flex-1">
-            <p className="text-sm font-medium">Webzugriff</p>
-            <p className="text-xs text-muted-foreground">Cerberus Labs</p>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium truncate">
+              {session?.user.username ?? "API-Zugang"}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {session ? roleName(session.user.role) : "Cerberus Labs"}
+            </p>
           </div>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -963,9 +858,11 @@ function Workspace({
                         ? "Channels erstellen, bearbeiten, verschieben und Rechte verwalten."
                         : path === "/groups"
                           ? "Server- und Channelgruppen, Rechte und Zuweisungen verwalten."
-                          : path === "/plugins"
-                            ? "Die Erweiterungen deiner Cerberus-Instanz."
-                            : "Diese Seite ist nicht mehr registriert.")}
+                          : path === "/account"
+                            ? "Dein Passwort und die Zugänge zur Weboberfläche."
+                            : path === "/plugins"
+                              ? "Die Erweiterungen deiner Cerberus-Instanz."
+                              : "Diese Seite ist nicht mehr registriert.")}
               </p>
             </div>
             <Button
@@ -998,7 +895,14 @@ function Workspace({
             </div>
           )}
           <InlineError message={status.error} retry={status.retry} />
-          {pluginPage ? (
+          {path === "/account" && session ? (
+            <WebAccountsPage
+              key={refresh}
+              session={session}
+              onSession={onSession}
+              onExpired={onExpired}
+            />
+          ) : pluginPage ? (
             <PluginView
               page={pluginPage}
               api={api}
@@ -1048,23 +952,95 @@ function Workspace({
   );
 }
 export default function App() {
-  const [token, setToken] = useState<string>();
-  async function login(value: string) {
+  const [auth, setAuth] = useState<string | WebSession>();
+  const [status, setStatus] = useState<AuthStatus>();
+  const [checking, setChecking] = useState(true);
+  const [error, setError] = useState<string>();
+  const expired = useCallback(() => {
+    setAuth(undefined);
+    setError("Deine Sitzung wurde beendet. Bitte erneut anmelden.");
+  }, []);
+  const restore = useCallback(async () => {
+    setChecking(true);
+    setError(undefined);
+    try {
+      const [nextStatus, nextSession] = await Promise.all([
+        authRequest<AuthStatus>("/status"),
+        authRequest<WebSession>("/session").catch((error) => {
+          if (error instanceof ApiError && error.status === 401)
+            return undefined;
+          throw error;
+        }),
+      ]);
+      setStatus(nextStatus);
+      setAuth(nextSession);
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Anmeldung konnte nicht geladen werden.",
+      );
+    } finally {
+      setChecking(false);
+    }
+  }, []);
+  useEffect(() => {
+    void restore();
+  }, [restore]);
+  useEffect(() => {
+    addEventListener("cerberus-session-expired", expired);
+    return () => removeEventListener("cerberus-session-expired", expired);
+  }, [expired]);
+  async function tokenLogin(value: string) {
     await createApi(value).request<Status>("/api/web/status");
-    setToken(value);
+    setAuth(value);
+  }
+  async function logout() {
+    try {
+      if (auth && typeof auth !== "string")
+        await authRequest("/logout", "POST", undefined, auth.csrfToken);
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) {
+        setError(
+          "Abmelden fehlgeschlagen. Verbindung prüfen und erneut versuchen.",
+        );
+        return;
+      }
+    }
+    setAuth(undefined);
+    location.hash = "/";
+    void restore();
   }
   return (
     <TooltipProvider>
-      {token ? (
-        <Workspace
-          token={token}
-          onLogout={() => {
-            setToken(undefined);
-            location.hash = "/";
-          }}
-        />
+      {checking ? (
+        <div className="auth-restoring" role="status">
+          Anmeldung wird geprüft …
+        </div>
+      ) : auth ? (
+        <>
+          {error && (
+            <div className="inline-error auth-global-error" role="alert">
+              {error}
+            </div>
+          )}
+          <Workspace
+            auth={auth}
+            session={typeof auth === "string" ? undefined : auth}
+            onSession={setAuth}
+            onLogout={() => void logout()}
+            onExpired={expired}
+          />
+        </>
       ) : (
-        <Login onLogin={login} />
+        <AuthPage
+          brand={<Mark />}
+          status={status}
+          onSession={setAuth}
+          onToken={tokenLogin}
+          error={error}
+          retry={() => void restore()}
+        />
       )}
     </TooltipProvider>
   );

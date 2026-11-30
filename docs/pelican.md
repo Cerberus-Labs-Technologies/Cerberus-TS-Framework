@@ -14,7 +14,7 @@ Image: `ghcr.io/cerberus-labs-technologies/cerberus-ts-framework:latest`.
 Es enthält die gebaute JVM-Distribution mit Webinterface, Java 21, FFmpeg/ffprobe,
 Python, yt-dlp mit den Standard-Abhängigkeiten einschließlich EJS, Node.js 24 und
 Schriften für die Titelkarten. Das Framework wird im Panel weder kompiliert noch heruntergeladen.
-Die Konsole unterstützt `web-token`, Framework-/Plugin-Befehle und `stop`.
+Die Konsole unterstützt `web-setup`, `web-reset-password`, `web-token`, Framework-/Plugin-Befehle und `stop`.
 
 Der Workflow baut und testet zuerst das amd64-Image mit einem lokalen Query-Testserver,
 prüft Web-Anmeldung und Konsolen-Shutdown und veröffentlicht danach amd64/arm64.
@@ -82,8 +82,11 @@ Der Workflow verändert keine Package-Sichtbarkeit.
 6. Starten. Nach erfolgreicher Verbindung meldet die Konsole **`[cerberus] CONNECTED`**;
    erst dann markiert Wings den Server als bereit. Bei fehlender Verbindung ist das
    Webinterface unter Umständen bereits erreichbar, der Bot aber noch nicht bereit.
-7. In der Panel-Konsole **`web-token`** eingeben. Das ausgegebene Token ist 24 Stunden gültig.
-   Das Webinterface unter `http://NODE-IP:ALLOCATION` öffnen und mit dem Token anmelden.
+7. In der Panel-Konsole einmalig **`web-setup`** eingeben. Das Webinterface unter `http://NODE-IP:ALLOCATION`
+   öffnen und mit dem Einrichtungscode das erste Admin-Konto anlegen. Danach mit Benutzername und Passwort
+   anmelden; Reloads erhalten die Sitzung. Für externen Zugriff HTTPS verwenden; bei einem Reverse-Proxy
+   `CERBERUS_WEB_PUBLIC_URL` auf die öffentliche HTTPS-Herkunft setzen. Weitere Registrierungen werden unter
+   **Benutzer & Konto** freigeschaltet. Details: [Web-Anmeldung](web.md#benutzerkonten-einrichten).
    Unter **Channels** und **Gruppen** lassen sich Channel-Einstellungen, Server-/Channelgruppen, Rechte und Zuweisungen bearbeiten, siehe [Webverwaltung](web.md#channels-und-gruppen-verwalten).
    Unter **Musik-Bots** lassen sich bei geladenem `music`-Plugin Voice-Bots und Wiedergabe steuern, siehe [Musiksteuerung](music.md#steuerung-im-webinterface).
    Für dauerhaften Zugriff über das Internet HTTPS über einen Reverse Proxy einrichten.
