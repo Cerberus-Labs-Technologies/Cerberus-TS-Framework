@@ -84,6 +84,9 @@ class CerberusBot @JvmOverloads constructor(val config: BotConfig,
                         "Client event observation failed: ${error.javaClass.simpleName}")
                 }
             })
+            resources.own(tasks.schedule(java.time.Duration.ofSeconds(1), java.time.Duration.ofSeconds(1)) {
+                if (running.get() && server.isConnected) server.maintainQueryChannel()
+            })
             resources.own(events.subscribe<ConnectionLost> { if (running.get()) transition(BotState.DISCONNECTED) })
             resources.own(rest.route("GET", "/health") {
                 RestResponse(if (server.isConnected) 200 else 503, mapOf("state" to state.name, "connected" to server.isConnected))
@@ -141,7 +144,7 @@ class CerberusBot @JvmOverloads constructor(val config: BotConfig,
                         TimeUnit.NANOSECONDS.sleep(config.reconnectDelay.toNanos())
                     }
                 } else if (System.nanoTime() - lastKeepAlive >= config.keepAlive.toNanos()) {
-                    try { server.execute(command("version")) } catch (_: Exception) { server.close(); transition(BotState.DISCONNECTED) }
+                    try { server.execute(command("version")); server.returnQueryToDefaultChannel() } catch (_: Exception) { server.close(); transition(BotState.DISCONNECTED) }
                     lastKeepAlive = System.nanoTime()
                 }
                 Thread.sleep(100)

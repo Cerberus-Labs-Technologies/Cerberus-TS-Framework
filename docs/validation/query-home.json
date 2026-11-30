@@ -1,0 +1,16 @@
+{
+  "scope": "isolated-query-regression",
+  "frameworkTests": 186,
+  "frameworkSkipped": 3,
+  "setupTests": 15,
+  "pluginTests": 35,
+  "pluginIntegrationChecks": 13,
+  "behaviour": [
+    "creation returns own Query client to fresh default channel",
+    "external own moves repaired outside event callbacks",
+    "created ID and original errors preserved on return failures",
+    "return failures use retry backoff",
+    "HTTP Query and independent media clients unaffected"
+  ],
+  "liveServerChanged": false
+}

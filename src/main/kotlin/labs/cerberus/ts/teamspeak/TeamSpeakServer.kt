@@ -6,6 +6,9 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -29,6 +32,10 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
     private val connector: (ConnectionConfig) -> QueryConnection = QueryConnections::open) : AutoCloseable {
     private val connection = AtomicReference<QueryConnection?>()
     private val generation = AtomicLong()
+    private val queryActions = ReentrantLock(true)
+    private val queryHomeRequested = AtomicBoolean(true)
+    @Volatile private var nextQueryHomeAttempt = 0L
+    @Volatile var queryHomeError: String? = null; private set
     private val eventDispatcher = TeamSpeakEventDispatcher(this)
     private val eventLock = Any()
     @Volatile var supportsBanNotifications: Boolean = false; private set
@@ -45,6 +52,7 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
     @Synchronized fun connect() {
         check(connection.get() == null) { "Already connected" }
         val candidate = connector(config)
+        queryHomeRequested.set(true); queryHomeError = null; nextQueryHomeAttempt = 0
         val pending = ArrayDeque<QueryNotification>()
         var initializing = true
         var overflow = false
@@ -52,6 +60,9 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
             val decoded = synchronized(eventLock) {
                 if (connection.get() !== candidate) return
                 invalidate()
+                if (event.name in setOf("notifyserveredited", "notifychanneledited") ||
+                    event.name == "notifyclientmoved" && event.rows.any { it["clid"]?.toIntOrNull() == ownClientId })
+                    queryHomeRequested.set(true)
                 eventDispatcher.decode(event)
             }
             // Preserve the existing raw and command events alongside the new typed API.
@@ -118,6 +129,7 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
                 dispatch(event)
             }
             check(connection.get() === candidate && candidate.isOpen) { "Disconnected during initialization" }
+            if (who["client_channel_id"]?.toIntOrNull() != null) returnQueryToDefaultChannel()
         } catch (e: Exception) {
             connection.compareAndSet(candidate, null)
             synchronized(eventLock) {
@@ -128,8 +140,51 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
         }
     }
 
-    fun execute(command: QueryCommand): QueryResponse =
-        (connection.get() ?: throw QueryDisconnectedException()).execute(command)
+    fun execute(command: QueryCommand): QueryResponse = queryActions.withLock {
+        val current = connection.get() ?: throw QueryDisconnectedException()
+        try { current.execute(command) }
+        finally {
+            // TeamSpeak may move the creating Query client into the new channel.
+            // Keep the response/exception intact: callers still need a created channel's ID.
+            if (command.name == "channelcreate" && connection.get() === current) returnQueryToDefaultChannel()
+        }
+    }
+
+    /** Persistent Query client only; music/video voice clients are separate sessions. */
+    fun returnQueryToDefaultChannel(): Boolean = queryActions.withLock {
+        val current = connection.get() ?: return false
+        if (!current.supportsNotifications || !current.isOpen) return false
+        queryHomeRequested.set(false)
+        try {
+            val who = current.execute(command("whoami")).single()
+            val ownId = who["client_id"]?.toIntOrNull()?.takeIf { it > 0 } ?: return false
+            val channel = who["client_channel_id"]?.toIntOrNull() ?: return false
+            val defaults = current.execute(QueryCommand("channellist", options = setOf("flags"))).checked().rows
+                .filter { it["channel_flag_default"] == "1" }
+            check(defaults.size == 1) { "Default channel is missing or ambiguous" }
+            val target = defaults.single().getValue("cid").toInt().also { require(it > 0) }
+            if (connection.get() !== current || !current.isOpen) return false
+            ownClientId = ownId
+            if (channel != target) {
+                current.execute(command("clientmove", "clid" to ownId, "cid" to target)).checked()
+                invalidate()
+            }
+            queryHomeError = null; nextQueryHomeAttempt = 0
+            true
+        } catch (failure: Exception) {
+            queryHomeRequested.set(true)
+            nextQueryHomeAttempt = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10)
+            val message = "Could not return Query client to default channel: ${failure.message ?: failure.javaClass.simpleName}"
+            if (queryHomeError != message) System.getLogger(javaClass.name).log(System.Logger.Level.WARNING, message)
+            queryHomeError = message
+            false
+        }
+    }
+
+    /** Called by the scheduler, never from a notification callback waiting on Query I/O. */
+    internal fun maintainQueryChannel() {
+        if (queryHomeRequested.get() && System.nanoTime() >= nextQueryHomeAttempt) returnQueryToDefaultChannel()
+    }
 
     fun clients(refresh: Boolean = false): List<Client> {
         val current = clientSnapshot

@@ -2,6 +2,8 @@
 
 ## 2.0.0-SNAPSHOT
 
+- Query-Client nach Channel-Erstellung automatisch im tatsächlichen Default-Channel parken; eigene Move-/Default-Änderungen werden außerhalb der Event-Callbacks korrigiert. Erfolg und Channel-ID einer Erstellung bleiben auch bei fehlgeschlagener Rückkehr erhalten; Wiederholungen bei Rechtefehlern sind begrenzt. Voice-Musik-/Videobots bleiben unabhängig.
+
 - YouTube-Fehler bei großen Metadaten behoben: Audio-/Video-Bots fragen nur Wiedergabefelder ab. Video-Fehler unterscheiden Größenlimit, Werkzeug, Netzwerk und YouTube-Ablehnung; keine rohen Stream-URLs in Fehlermeldungen. Offline-Regressionstest im non-root Pelican-Runtime.
 
 - Optionale TS6-Video-Bots im Musik-Webinterface: YouTube, HTTP-Video und lokale Dateien mit VP8/Opus, synchronen Medien aus einem Decoder, Queue und Wiedergabesteuerung. Vorschau mit Channel-Freigabe, vier Zuschauern, persistenten Identitäten und Pelican-UDP-Konfiguration.
