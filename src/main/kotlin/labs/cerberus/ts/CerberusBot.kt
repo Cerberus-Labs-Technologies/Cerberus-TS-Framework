@@ -65,7 +65,7 @@ class CerberusBot @JvmOverloads constructor(val config: BotConfig,
         services.register(LocalizationService::class.java, localization)
         services.register(MailTransports::class.java, mailTransports)
         services.register(NotificationService::class.java, notifications)
-        services.register(VoiceService::class.java, VoiceService().apply { register(Ts3jVoiceProvider()) })
+        services.register(VoiceService::class.java, VoiceService().apply { register(voiceProvider) })
         services.register(MusicService::class.java, music)
     }
 

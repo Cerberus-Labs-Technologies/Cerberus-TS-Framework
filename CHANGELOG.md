@@ -2,6 +2,8 @@
 
 ## 2.0.0-SNAPSHOT
 
+- Optionale Client-Struktur-API: sichtbare Channels, Beschreibungen und Gruppen per echtem TS3/TS6-Client lesen; asynchrone Antworten, Rechte-Lücken und Permission-Namen berücksichtigen. Grundlage für das eigenständige Server-Copy-Plugin mit gespeicherten Vorlagen.
+
 - Admin-Einrichtung akzeptiert kopierte Konsolenzeilen einschließlich Umbrüchen und unsichtbaren Kopierzeichen. Konkrete Hinweise bei abgelaufenen oder nach Neustart fehlenden Codes; automatische Textkorrektur im Codefeld deaktiviert.
 
 - Web-Benutzerkonten mit Registrierung, einmaliger Admin-Einrichtung über `web-setup`, Admin-Freigabe und Rollen. HttpOnly-Cookie-Sitzungen erhalten die Anmeldung bei Reload und Neustart; Passwortänderung, Konto-Deaktivierung, CSRF- und Herkunftsprüfungen, Argon2id und begrenzte Anmeldeversuche. Bestehende Bearer-APIs bleiben kompatibel.

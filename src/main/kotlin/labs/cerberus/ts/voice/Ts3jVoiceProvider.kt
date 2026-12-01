@@ -38,12 +38,17 @@ class Ts3jVoiceProvider : VoiceProvider {
                 generated.save(path.toFile())
             }
         }
+        val inspection = ClientStructureReader()
         val client = object : LocalTeamspeakClientSocket() {
+            override fun process(socket: com.github.manevolent.ts3j.protocol.socket.client.AbstractTeamspeakClientSocket, command: SingleCommand) {
+                inspection.observe(command.name, command.toMap())
+                super.process(socket, command)
+            }
             override fun setTransformation(transformation: PacketTransformation) {
                 super.setTransformation(PacketAead(transformation))
             }
         }
-        val connection = Ts3jVoiceConnection(client)
+        val connection = Ts3jVoiceConnection(client, inspection)
         try {
             client.identity = local
             client.nickname = nickname
@@ -54,7 +59,7 @@ class Ts3jVoiceProvider : VoiceProvider {
     }
 }
 
-internal class Ts3jVoiceConnection(private val client: LocalTeamspeakClientSocket) : VoiceConnection {
+internal class Ts3jVoiceConnection(private val client: LocalTeamspeakClientSocket, private val inspection: ClientStructureReader = ClientStructureReader()) : VoiceConnection {
     private val closed = AtomicBoolean()
     private val audio = ArrayBlockingQueue<ByteArray>(20)
     private val listeners = CopyOnWriteArrayList<(Int, ByteArray) -> Unit>()
@@ -108,6 +113,7 @@ internal class Ts3jVoiceConnection(private val client: LocalTeamspeakClientSocke
         while (isConnected) if (audio.offer(copy, 100, TimeUnit.MILLISECONDS)) return
         error("Voice bot disconnected")
     }
+    override fun readServerStructure() = inspection.capture { name, parameters -> command(name, *parameters.toList().toTypedArray()) }
     override fun clearAudio() = audio.clear()
     override fun onOpus(listener: (Int, ByteArray) -> Unit): AutoCloseable {
         listeners += listener

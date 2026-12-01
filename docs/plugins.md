@@ -198,3 +198,11 @@ Die vorhandenen Bearer-Pfad-/Methodenrechte gelten:
 - `DELETE /api/web/plugins/{id}`: deaktivieren und JAR entfernen; Daten bleiben erhalten.
 
 Reine GET-Tokens können keine dieser Änderungen auslösen. Die Upload-Route hat ihr eigenes Größenlimit; normale REST-Routen behalten ihr bisheriges Limit von 1 MiB. Reproduzierbare Prüfungen stehen in [plugin-management-validation.md](plugin-management-validation.md).
+
+## Strukturen mit einem echten TeamSpeak-Client lesen
+
+`VoiceService.provider("ts3j").connect(host, voicePort, identityPath, nickname, password)` erzeugt eine gewöhnliche Clientverbindung. `VoiceConnection.readServerStructure()` liefert `VoiceServerStructure` mit der beim Beitritt sichtbaren Channel-Liste, lesbaren Beschreibungen, normalen Server-/Channelgruppen und verfügbaren Gruppenrechten. Ein Query-Zugang auf der Quelle ist dafür nicht nötig. Die Verbindung anschließend mit `use`/`close` schließen; langsame Leseoperationen gehören auf einen Plugin-Worker.
+
+Die Client-API berücksichtigt asynchrone Protokollbenachrichtigungen und leere Wire-Felder. Nicht lesbare Informationen und nicht auflösbare Permission-Namen stehen unter `warnings`; numerische Permission-IDs dürfen beim Kopieren nicht ungeprüft auf einen anderen Server angewandt werden. Server-/Channelpasswörter werden nicht in der Struktur zurückgegeben. Andere Voice-Provider können die optionale Methode unterstützen oder `UnsupportedOperationException` werfen.
+
+Das [Server-Copy-Plugin](https://github.com/Cerberus-Labs-Technologies/Cerberus-TS-Framework-Plugin-Server-Copy) speichert Vorlagen und überträgt sie mit Vorschau in einen neuen Zielbereich. Es benötigt einen Framework-Build mit dieser API.

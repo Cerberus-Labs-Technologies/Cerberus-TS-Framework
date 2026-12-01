@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-01",
+  "transport": "ordinary TS6 client via TS3J",
+  "checks": {
+    "channels": 16,
+    "channelsWithDescriptionField": 16,
+    "serverGroups": 7,
+    "channelGroups": 7,
+    "orderingValidated": true,
+    "snapshotSavedAndReloaded": true
+  },
+  "permissionLimit": "The guest identity was denied group permission lists with TS error 2568; groups and channels remained available.",
+  "targetServerModified": false
+}

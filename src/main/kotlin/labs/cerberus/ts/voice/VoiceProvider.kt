@@ -17,6 +17,8 @@ interface VoiceConnection : AutoCloseable {
     val supportsPresentation: Boolean get() = false
     fun onOpus(listener: (clientId: Int, packet: ByteArray) -> Unit): AutoCloseable
     fun privateMessage(clientId: Int, message: String)
+    /** Read the visible server tree and groups through this ordinary client connection. */
+    fun readServerStructure(): VoiceServerStructure { throw UnsupportedOperationException("Server inspection not supported by this voice provider") }
     fun setDescription(description: String) { throw UnsupportedOperationException("Descriptions not supported by this voice provider") }
     /** Upload own avatar and publish its MD5 flag. Encoded image must fit the server's avatar size limit. */
     fun setAvatar(image: ByteArray) { throw UnsupportedOperationException("Avatars not supported by this voice provider") }
