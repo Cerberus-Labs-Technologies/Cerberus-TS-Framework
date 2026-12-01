@@ -3,6 +3,7 @@ package labs.cerberus.ts.voice
 /** Voice/audio uses a separate client protocol, never the ServerQuery connection. */
 interface VoiceProvider {
     val id: String
+    /** Server password is plain text; the provider performs the required protocol encoding. */
     fun connect(host: String, port: Int, identity: String, nickname: String, password: String? = null): VoiceConnection
 }
 interface VoiceConnection : AutoCloseable {

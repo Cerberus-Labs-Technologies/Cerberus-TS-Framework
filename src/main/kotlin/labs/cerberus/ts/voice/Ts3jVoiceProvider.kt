@@ -23,7 +23,20 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** TS3J's pinned revision includes the TeamSpeak 5/6 license handshake. Identity is a local INI path. */
-class Ts3jVoiceProvider : VoiceProvider {
+class Ts3jVoiceProvider internal constructor(
+    private val socketFactory: (ClientStructureReader) -> LocalTeamspeakClientSocket
+) : VoiceProvider {
+    constructor() : this({ inspection ->
+        object : LocalTeamspeakClientSocket() {
+            override fun process(socket: com.github.manevolent.ts3j.protocol.socket.client.AbstractTeamspeakClientSocket, command: SingleCommand) {
+                inspection.observe(command.name, command.toMap())
+                super.process(socket, command)
+            }
+            override fun setTransformation(transformation: PacketTransformation) {
+                super.setTransformation(PacketAead(transformation))
+            }
+        }
+    })
     override val id = "ts3j"
     @Synchronized override fun connect(host: String, port: Int, identity: String, nickname: String, password: String?): VoiceConnection {
         require(port in 1..65535 && nickname.length in 3..30)
@@ -39,23 +52,21 @@ class Ts3jVoiceProvider : VoiceProvider {
             }
         }
         val inspection = ClientStructureReader()
-        val client = object : LocalTeamspeakClientSocket() {
-            override fun process(socket: com.github.manevolent.ts3j.protocol.socket.client.AbstractTeamspeakClientSocket, command: SingleCommand) {
-                inspection.observe(command.name, command.toMap())
-                super.process(socket, command)
-            }
-            override fun setTransformation(transformation: PacketTransformation) {
-                super.setTransformation(PacketAead(transformation))
-            }
-        }
+        val client = socketFactory(inspection)
         val connection = Ts3jVoiceConnection(client, inspection)
         try {
             client.identity = local
             client.nickname = nickname
-            client.connect(InetSocketAddress(host, port), password, 10_000)
+            // TS3J forwards this value verbatim into clientinit; the voice protocol
+            // requires Base64(SHA-1(UTF-8(password))), unlike ServerQuery.
+            val wirePassword = password?.takeIf(String::isNotEmpty)?.let(com.github.manevolent.ts3j.util.Ts3Crypt::hashPassword)
+            client.connect(InetSocketAddress(host, port), wirePassword, 10_000)
             connection.startAudio()
             return connection
-        } catch (e: Exception) { connection.close(); throw e }
+        } catch (e: Exception) {
+            try { connection.close() } catch (cleanup: Exception) { if (cleanup !== e) e.addSuppressed(cleanup) }
+            throw e
+        }
     }
 }
 

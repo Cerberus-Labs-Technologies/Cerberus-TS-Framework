@@ -2,6 +2,8 @@
 
 ## 2.0.0-SNAPSHOT
 
+- Passwortgeschützte Voice-Verbindungen: Server-Passwörter vor der TS3J-Anmeldung korrekt für das Client-Protokoll kodieren. Fehler beim Aufräumen verdecken den ursprünglichen Verbindungsfehler nicht mehr.
+
 - Optionale Client-Struktur-API: sichtbare Channels, Beschreibungen und Gruppen per echtem TS3/TS6-Client lesen; asynchrone Antworten, Rechte-Lücken und Permission-Namen berücksichtigen. Grundlage für das eigenständige Server-Copy-Plugin mit gespeicherten Vorlagen.
 
 - Admin-Einrichtung akzeptiert kopierte Konsolenzeilen einschließlich Umbrüchen und unsichtbaren Kopierzeichen. Konkrete Hinweise bei abgelaufenen oder nach Neustart fehlenden Codes; automatische Textkorrektur im Codefeld deaktiviert.
