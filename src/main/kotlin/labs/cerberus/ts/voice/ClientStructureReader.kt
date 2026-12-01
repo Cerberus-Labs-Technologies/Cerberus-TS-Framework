@@ -30,7 +30,12 @@ internal class ClientStructureReader {
             synchronized(lock) { expected = notifications; received = mutableListOf() }
             return try {
                 val inline = execute(name, parameters).map { row -> row.mapValues { it.value.orEmpty() } }
-                synchronized(lock) { (inline + received).distinct() }
+                synchronized(lock) {
+                    (inline + received).distinct().filter { row ->
+                        // Unsolicited edits can arrive during an inspection; keep only the requested object.
+                        parameters.all { (key, value) -> row[key] == null || row[key] == value }
+                    }
+                }
             } catch (failure: Exception) {
                 if (failure is InterruptedException || Thread.currentThread().isInterrupted) throw InterruptedException()
                 // No raw exception messages: they may contain connection or command credentials.

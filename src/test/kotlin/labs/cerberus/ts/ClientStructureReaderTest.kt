@@ -14,7 +14,7 @@ class ClientStructureReaderTest {
         val structure=reader.capture { name,values ->
             when(name) {
                 "channelinfo" -> listOf(mapOf("channel_topic" to "Topic","channel_password" to "private")+valueless)
-                "channelgetdescription" -> { reader.observe("notifychanneldescriptionchanged",mapOf("cid" to values.getValue("cid"),"channel_description" to "[b]Description[/b]"));emptyList() }
+                "channelgetdescription" -> { reader.observe("notifychanneldescriptionchanged",mapOf("cid" to "999","channel_description" to "Unrelated channel")); reader.observe("notifychanneldescriptionchanged",mapOf("cid" to values.getValue("cid"),"channel_description" to "[b]Description[/b]"));emptyList() }
                 "servergrouplist" -> { reader.observe("notifyservergrouplist",mapOf("sgid" to "7","name" to "Member","type" to "1"));reader.observe("notifyservergrouplist",mapOf("sgid" to "1","name" to "Template","type" to "0"));emptyList() }
                 "channelgrouplist" -> listOf(mapOf("cgid" to "5","name" to "Guest","type" to "1"))
                 "permissionlist" -> { reader.observe("notifypermissionlist",mapOf("permid" to "123","permname" to "i_group_sort_id"));emptyList() }
