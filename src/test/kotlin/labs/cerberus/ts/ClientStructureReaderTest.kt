@@ -6,7 +6,7 @@ import kotlin.test.*
 
 class ClientStructureReaderTest {
     @Test fun `bootstrap channels and notification responses are combined and credentials never leave the reader`() {
-        val reader=ClientStructureReader()
+        val reader=ClientStructureReader {}
         reader.observe("initserver",mapOf("virtualserver_name" to "Source","virtualserver_password" to "private"))
         reader.observe("channellist",mapOf("cid" to "20","pid" to "0","channel_order" to "0","channel_name" to "First","channel_password" to "private"))
         @Suppress("UNCHECKED_CAST")
@@ -32,7 +32,7 @@ class ClientStructureReaderTest {
         assertFalse(structure.toString().contains("private"));assertTrue(structure.warnings.isEmpty())
     }
     @Test fun `denied reads retain visible names and report gaps rather than failing the whole snapshot`() {
-        val reader=ClientStructureReader();reader.observe("channellist",mapOf("cid" to "1","channel_name" to "Lobby","pid" to "0","channel_order" to "0"))
+        val reader=ClientStructureReader {};reader.observe("channellist",mapOf("cid" to "1","channel_name" to "Lobby","pid" to "0","channel_order" to "0"))
         val data=reader.capture { name,_ -> when(name) {
             "channelinfo","channelgetdescription","servergrouppermlist" -> throw IllegalStateException("credential-that-must-not-be-logged")
             "servergrouplist" -> listOf(mapOf("sgid" to "8","name" to "Guest","type" to "1"))
@@ -43,7 +43,7 @@ class ClientStructureReaderTest {
         assertTrue(data.groupPermissions.single().permissions.isEmpty())
     }
     @Test fun `unknown numeric permissions are omitted and never remapped to unrelated destination IDs`() {
-        val reader=ClientStructureReader();reader.observe("channellist",mapOf("cid" to "1","channel_name" to "Lobby","pid" to "0","channel_order" to "0"))
+        val reader=ClientStructureReader {};reader.observe("channellist",mapOf("cid" to "1","channel_name" to "Lobby","pid" to "0","channel_order" to "0"))
         val data=reader.capture { name,_ -> when(name) {
             "servergrouplist" -> listOf(mapOf("sgid" to "8","name" to "Guest","type" to "1"))
             "servergrouppermlist" -> listOf(mapOf("permid" to "999","permvalue" to "75"))
@@ -62,8 +62,37 @@ class ClientStructureReaderTest {
         }
     }
     @Test fun `empty bootstrap and interruption stop capture`() {
-        assertFailsWith<IllegalStateException> { ClientStructureReader().capture { _,_ -> emptyList() } }
-        val reader=ClientStructureReader();reader.observe("channellist",mapOf("cid" to "1"))
+        assertFailsWith<IllegalStateException> { ClientStructureReader {}.capture { _,_ -> emptyList() } }
+        val reader=ClientStructureReader {};reader.observe("channellist",mapOf("cid" to "1"))
         assertFailsWith<InterruptedException> { reader.capture { _,_ -> throw InterruptedException() } }
     }
+    @Test fun `flood refusal waits retries the same read and slows subsequent requests`() {
+        val waits=mutableListOf<Long>();val reader=ClientStructureReader(waits::add)
+        reader.observe("channellist",mapOf("cid" to "1","channel_name" to "Lobby","pid" to "0","channel_order" to "0"))
+        var attempts=0
+        val result=reader.capture { name,_ ->
+            if(name=="channelinfo" && attempts++==0) throw com.github.manevolent.ts3j.command.CommandException("private error details",524)
+            if(name=="channelinfo") listOf(mapOf("channel_topic" to "Read after cooldown")) else emptyList()
+        }
+        assertEquals(2,attempts);assertEquals("Read after cooldown",result.channels.single()["channel_topic"])
+        assertEquals(listOf(500L,5000L,1000L),waits.take(3))
+        assertTrue(waits.drop(3).all { it==1000L });assertTrue(result.warnings.isEmpty())
+    }
+    @Test fun `persistent flood refusal aborts instead of hammering the rest of the server`() {
+        val waits=mutableListOf<Long>();val reader=ClientStructureReader(waits::add)
+        reader.observe("channellist",mapOf("cid" to "1"))
+        var attempts=0
+        val failure=assertFailsWith<IllegalStateException> { reader.capture { _,_ ->
+            attempts++;throw com.github.manevolent.ts3j.command.CommandException("credential",524)
+        } }
+        assertEquals(3,attempts);assertContains(failure.message!!,"begrenzt Leseanfragen")
+        assertFalse(failure.message!!.contains("credential"));assertEquals(listOf(500L,5000L,1000L,10000L,2000L),waits)
+    }
+    @Test fun `interruption during flood cooldown stops without another command`() {
+        val reader=ClientStructureReader { delay -> if(delay>=5000) throw InterruptedException() }
+        reader.observe("channellist",mapOf("cid" to "1"));var attempts=0
+        assertFailsWith<InterruptedException> { reader.capture { _,_ -> attempts++;throw com.github.manevolent.ts3j.command.CommandException("flood",524) } }
+        assertEquals(1,attempts)
+    }
+
 }

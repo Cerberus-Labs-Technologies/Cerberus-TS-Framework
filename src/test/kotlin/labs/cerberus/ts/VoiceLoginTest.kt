@@ -14,7 +14,7 @@ import kotlin.test.*
 
 class VoiceLoginTest {
     @TempDir lateinit var directory: Path
-    private class Client(val fail: Exception? = null, val cleanup: Exception? = null) : LocalTeamspeakClientSocket() {
+    private class Client(val fail: Exception? = null, val cleanup: Exception? = null, val refusal: Throwable? = null) : LocalTeamspeakClientSocket() {
         var receivedPassword: String? = null
         var connected = false
         var closed = false
@@ -23,6 +23,7 @@ class VoiceLoginTest {
         override fun isConnected() = connected
         override fun connect(address: InetSocketAddress, password: String?, timeout: Long) {
             receivedPassword = password; connected = true
+            refusal?.let { exceptionHandler.accept(it) }
             fail?.let { throw it }
         }
         override fun disconnect(reason: String?) { connected = false; cleanup?.let { throw it } }
@@ -57,4 +58,27 @@ class VoiceLoginTest {
         assertSame(rejection, thrown); assertContentEquals(listOf(cleanup), thrown.suppressed.toList())
         assertTrue(socket.closed)
     }
+    @Test fun `weak saved identities are strengthened without losing their keys UID or assignments`() {
+        val path=directory.resolve("weak.ini")
+        val weak=com.github.manevolent.ts3j.identity.LocalIdentity.load(java.math.BigInteger.valueOf(12345))
+        weak.improveSecurity(8);weak.save(path.toFile())
+        val uid=weak.uid;val privateKey=weak.privateKey
+        val upgraded=labs.cerberus.ts.voice.VoiceIdentities.load(path)
+        assertEquals(uid,upgraded.uid);assertEquals(privateKey,upgraded.privateKey)
+        assertTrue(upgraded.securityLevel>=20)
+        val reloaded=com.github.manevolent.ts3j.identity.LocalIdentity.read(path.toFile())
+        assertEquals(uid,reloaded.uid);assertEquals(upgraded.keyOffset,reloaded.keyOffset);assertTrue(reloaded.securityLevel>=20)
+        if(path.fileSystem.supportedFileAttributeViews().contains("posix"))assertEquals(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"),java.nio.file.Files.getPosixFilePermissions(path))
+        assertEquals(1L,java.nio.file.Files.list(directory).use { it.count() })
+    }
+    @Test fun `known server identity refusal is reported instead of the library timeout without raw server text`() {
+        val refusal=java.io.IOException(com.github.manevolent.ts3j.command.CommandProcessException("could not validate client identity"))
+        val socket=Client(fail=TimeoutException(),refusal=refusal)
+        val error=assertFailsWith<java.io.IOException> {
+            Ts3jVoiceProvider { socket }.connect("127.0.0.1",9987,directory.resolve("identity.ini").toString(),"Login Test",null)
+        }
+        assertEquals("VOICE_IDENTITY_REJECTED",error.message);assertNull(error.cause);assertTrue(socket.closed)
+        assertNull(labs.cerberus.ts.voice.voiceLoginRejection(java.io.IOException("private credential must never be shown")))
+    }
+
 }

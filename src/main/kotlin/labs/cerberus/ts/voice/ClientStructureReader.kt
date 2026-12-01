@@ -11,7 +11,8 @@ data class VoiceServerStructure(
 data class VoiceGroupPermissions(val kind: String, val id: Int, val permissions: List<Map<String, String>>)
 
 /** Observes the full-client bootstrap and notifications before TS3J dispatches them asynchronously. */
-internal class ClientStructureReader {
+internal class ClientStructureReader(private val pause: (Long) -> Unit = { Thread.sleep(it) }) {
+    private class FloodLimit : IllegalStateException("Die Quelle begrenzt Leseanfragen weiterhin. Aufnahme beendet; später erneut versuchen.")
     private val channels = ConcurrentHashMap<Int, Map<String, String>>()
     @Volatile private var server: Map<String, String> = emptyMap()
     private val lock = Any()
@@ -26,10 +27,30 @@ internal class ClientStructureReader {
     }
     @Synchronized fun capture(execute: (String, Map<String, String>) -> List<Map<String, String>>): VoiceServerStructure {
         val warnings = mutableListOf<String>()
+        var commandDelay = 500L
+        fun paced(name: String, parameters: Map<String, String>): List<Map<String, String>> {
+            for (attempt in 0..2) {
+                pause(commandDelay)
+                try { return execute(name, parameters) }
+                catch (failure: Exception) {
+                    if (failure is InterruptedException || Thread.currentThread().isInterrupted) throw InterruptedException()
+                    val flooding = generateSequence<Throwable>(failure) { it.cause }.take(8)
+                        .any { it is com.github.manevolent.ts3j.command.CommandException && it.errorId == 524 }
+                    if (!flooding) throw failure
+                    if (attempt == 2) throw FloodLimit()
+                    commandDelay = (commandDelay * 2).coerceAtMost(4000L)
+                    // Full-client limits differ by server. Cool down and slow every later read,
+                    // rather than dropping the refused data or repeatedly hitting the limit.
+                    pause(5000L * (attempt + 1))
+                    synchronized(lock) { received.clear() }
+                }
+            }
+            error("Unreachable")
+        }
         fun read(name: String, parameters: Map<String, String> = emptyMap(), notifications: Set<String> = setOf("notify$name")): List<Map<String, String>> {
             synchronized(lock) { expected = notifications; received = mutableListOf() }
             return try {
-                val inline = execute(name, parameters).map { row -> row.mapValues { it.value.orEmpty() } }
+                val inline = paced(name, parameters).map { row -> row.mapValues { it.value.orEmpty() } }
                 synchronized(lock) {
                     (inline + received).distinct().filter { row ->
                         // Unsolicited edits can arrive during an inspection; keep only the requested object.
@@ -38,6 +59,7 @@ internal class ClientStructureReader {
                 }
             } catch (failure: Exception) {
                 if (failure is InterruptedException || Thread.currentThread().isInterrupted) throw InterruptedException()
+                if (failure is FloodLimit) throw failure
                 // No raw exception messages: they may contain connection or command credentials.
                 val reason = if (failure is com.github.manevolent.ts3j.command.CommandException) "TS ${failure.errorId}" else failure.javaClass.simpleName
                 warnings += "$name${parameters.values.singleOrNull()?.let { " ($it)" }.orEmpty()} nicht lesbar ($reason)."
@@ -51,7 +73,6 @@ internal class ClientStructureReader {
             if (Thread.currentThread().isInterrupted) throw InterruptedException()
             val info = read("channelinfo", mapOf("cid" to "$id"), setOf("notifychannelinfo")).firstOrNull().orEmpty()
             val description = read("channelgetdescription", mapOf("cid" to "$id"), setOf("notifychanneldescriptionchanged")).firstOrNull()
-            Thread.sleep(80) // Stay below ordinary full-client flood limits.
             (initial + info + description.orEmpty()).filterKeys { it in CHANNEL_FIELDS }.toMap()
         }
         val groups = listOf("server" to "sgid", "channel" to "cgid").associate { (kind, _) ->
@@ -71,7 +92,6 @@ internal class ClientStructureReader {
                 if (name == null) null else (permission.filterKeys { it in setOf("permvalue", "permnegated", "permskip") } + ("permsid" to name))
             }
             if (raw.size != mapped.size) warnings += "${kind}-Gruppe $id: Rechte ohne lesbaren Namen wurden ausgelassen."
-            Thread.sleep(100)
             VoiceGroupPermissions(kind, id, mapped)
         } }
         fun visible(kind: String) = groups.getValue(kind).map { row -> row.filterKeys { it in setOf("sgid", "cgid", "name", "type", "sortid", "namemode", "savedb") } }

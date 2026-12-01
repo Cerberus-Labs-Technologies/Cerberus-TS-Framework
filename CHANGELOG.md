@@ -2,6 +2,10 @@
 
 ## 2.0.0-SNAPSHOT
 
+- Voice-Identitäten vor dem Beitritt auf mindestens Sicherheitsstufe 20 aufwerten und atomar speichern; Schlüssel, UID und bestehende Rechte bleiben erhalten. Bekannte Server-Ablehnungen als feste Fehlercodes statt pauschalem Verbindungs-Timeout melden.
+
+- Client-Strukturaufnahme drosselt jede Leseanfrage; bei TS 524 mit begrenzten Pausen wiederholen und spätere Anfragen verlangsamen. Dauerhafte Flood-Sperren brechen die Aufnahme ab. Gegen einen passwortgeschützten TS3-Server mit 45 Channels und je vier Gruppen geprüft.
+
 - Passwortgeschützte Voice-Verbindungen: Server-Passwörter vor der TS3J-Anmeldung korrekt für das Client-Protokoll kodieren. Fehler beim Aufräumen verdecken den ursprünglichen Verbindungsfehler nicht mehr.
 
 - Optionale Client-Struktur-API: sichtbare Channels, Beschreibungen und Gruppen per echtem TS3/TS6-Client lesen; asynchrone Antworten, Rechte-Lücken und Permission-Namen berücksichtigen. Grundlage für das eigenständige Server-Copy-Plugin mit gespeicherten Vorlagen.

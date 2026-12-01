@@ -203,6 +203,10 @@ Reine GET-Tokens können keine dieser Änderungen auslösen. Die Upload-Route ha
 
 `VoiceService.provider("ts3j").connect(host, voicePort, identityPath, nickname, password)` erzeugt eine gewöhnliche Clientverbindung. `VoiceConnection.readServerStructure()` liefert `VoiceServerStructure` mit der beim Beitritt sichtbaren Channel-Liste, lesbaren Beschreibungen, normalen Server-/Channelgruppen und verfügbaren Gruppenrechten. Ein Query-Zugang auf der Quelle ist dafür nicht nötig. Die Verbindung anschließend mit `use`/`close` schließen; langsame Leseoperationen gehören auf einen Plugin-Worker.
 
+Identitäten werden vor dem Beitritt auf mindestens Sicherheitsstufe 20 aufgewertet und atomar gespeichert. Schlüssel, UID und vorhandene Gruppenzuweisungen bleiben erhalten. Server-Passwörter werden im Klartext an die API übergeben; der Provider kodiert sie für das Voice-Protokoll. Bekannte Ablehnungen liefern feste `VOICE_*_REJECTED`-Fehlercodes statt eines irreführenden Timeouts.
+
+Leseanfragen werden einzeln gedrosselt. Bei TS 524 wartet der Client und verlangsamt weitere Anfragen; nach begrenzten Wiederholungen bricht er ab. Eine umfangreiche Aufnahme kann deshalb einige Minuten benötigen.
+
 Die Client-API berücksichtigt asynchrone Protokollbenachrichtigungen und leere Wire-Felder. Nicht lesbare Informationen und nicht auflösbare Permission-Namen stehen unter `warnings`; numerische Permission-IDs dürfen beim Kopieren nicht ungeprüft auf einen anderen Server angewandt werden. Server-/Channelpasswörter werden nicht in der Struktur zurückgegeben. Andere Voice-Provider können die optionale Methode unterstützen oder `UnsupportedOperationException` werfen.
 
 Das [Server-Copy-Plugin](https://github.com/Cerberus-Labs-Technologies/Cerberus-TS-Framework-Plugin-Server-Copy) speichert Vorlagen und überträgt sie mit Vorschau in einen neuen Zielbereich. Es benötigt einen Framework-Build mit dieser API.

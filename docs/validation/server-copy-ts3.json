@@ -1,0 +1,20 @@
+{
+  "date": "2026-12-01",
+  "transport": "ordinary TS3 client via TS3J",
+  "serverVersion": "3.13.9",
+  "checks": {
+    "passwordAuthentication": true,
+    "channels": 45,
+    "serverGroups": 4,
+    "channelGroups": 4,
+    "floodWarningsAfterPacing": 0,
+    "targetServerModified": false
+  },
+  "permissionLimit": "One description and all eight group permission lists were denied with TS error 2568; channel tree and group lists remained readable.",
+  "identityRepair": {
+    "previousSecurity": 9,
+    "newSecurity": 20,
+    "uidPreserved": true,
+    "productionLoginVerified": true
+  }
+}

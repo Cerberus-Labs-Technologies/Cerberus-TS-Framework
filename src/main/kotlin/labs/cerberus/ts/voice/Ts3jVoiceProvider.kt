@@ -8,15 +8,12 @@ import com.github.manevolent.ts3j.protocol.ProtocolRole
 import com.github.manevolent.ts3j.event.TS3Listener
 import com.github.manevolent.ts3j.event.UnknownTeamspeakEvent
 import com.github.manevolent.ts3j.enums.CodecType
-import com.github.manevolent.ts3j.identity.LocalIdentity
 import com.github.manevolent.ts3j.protocol.socket.client.LocalTeamspeakClientSocket
 import com.github.manevolent.ts3j.protocol.packet.transformation.PacketTransformation
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.MessageDigest
-import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -41,16 +38,7 @@ class Ts3jVoiceProvider internal constructor(
     @Synchronized override fun connect(host: String, port: Int, identity: String, nickname: String, password: String?): VoiceConnection {
         require(port in 1..65535 && nickname.length in 3..30)
         val path = Path.of(identity).toAbsolutePath()
-        Files.createDirectories(path.parent)
-        val local = if (Files.exists(path)) Files.newInputStream(path).use(LocalIdentity::read) else {
-            LocalIdentity.generateNew(8).also { generated ->
-                // Create with restrictive permissions before writing the private identity.
-                val attributes = if (path.fileSystem.supportedFileAttributeViews().contains("posix"))
-                    arrayOf(PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))) else emptyArray()
-                Files.createFile(path, *attributes)
-                generated.save(path.toFile())
-            }
-        }
+        val local = VoiceIdentities.load(path)
         val inspection = ClientStructureReader()
         val client = socketFactory(inspection)
         val connection = Ts3jVoiceConnection(client, inspection)
@@ -64,13 +52,15 @@ class Ts3jVoiceProvider internal constructor(
             connection.startAudio()
             return connection
         } catch (e: Exception) {
-            try { connection.close() } catch (cleanup: Exception) { if (cleanup !== e) e.addSuppressed(cleanup) }
-            throw e
+            val failure = connection.loginFailure ?: e
+            try { connection.close() } catch (cleanup: Exception) { if (cleanup !== failure) failure.addSuppressed(cleanup) }
+            throw failure
         }
     }
 }
 
 internal class Ts3jVoiceConnection(private val client: LocalTeamspeakClientSocket, private val inspection: ClientStructureReader = ClientStructureReader()) : VoiceConnection {
+    @Volatile internal var loginFailure: VoiceLoginRejection? = null; private set
     private val closed = AtomicBoolean()
     private val audio = ArrayBlockingQueue<ByteArray>(20)
     private val listeners = CopyOnWriteArrayList<(Int, ByteArray) -> Unit>()
@@ -97,8 +87,9 @@ internal class Ts3jVoiceConnection(private val client: LocalTeamspeakClientSocke
             }
         })
         client.setExceptionHandler { error ->
+            voiceLoginRejection(error)?.let { loginFailure = it }
             if (!closed.get()) System.getLogger(javaClass.name).log(System.Logger.Level.WARNING,
-                "Voice transport failed: ${error.javaClass.simpleName}")
+                "Voice transport failed: ${loginFailure?.message ?: error.javaClass.simpleName}")
         }
         client.setVoiceHandler { packet ->
             if (packet.codecType == CodecType.OPUS_MUSIC || packet.codecType == CodecType.OPUS_VOICE)
