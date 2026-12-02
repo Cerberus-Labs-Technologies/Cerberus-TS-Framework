@@ -1,3 +1,4 @@
+import { mountArtwork } from "./artwork.js";
 import { mountPersistence } from "./persistence.js";
 import { mountVideo } from "./video.js";
 
@@ -107,6 +108,7 @@ export async function mount(root, api) {
     find(selector).textContent = value;
   };
   const buttons = new Map();
+  const artwork = mountArtwork(find('#music-artwork'), find('.music-disc'), api);
   function showError(message = "") {
     text("#music-error", message);
     find("#music-error").hidden = !message;
@@ -194,13 +196,7 @@ export async function mount(root, api) {
     text("#music-phase", phase);
     find('#music-phase').dataset.phase = bot?.phase || 'STOPPED';
     find('.audio-player').dataset.playing = String(bot?.phase === 'PLAYING' && !bot?.paused);
-    const artwork = find('#music-artwork');
-    const artworkUrl = bot?.metadata?.artworkUrl;
-    const safeArtwork = typeof artworkUrl === 'string' && /^https:\/\//i.test(artworkUrl) ? artworkUrl : '';
-    if (artwork.dataset.source !== safeArtwork) {
-      artwork.dataset.source = safeArtwork; artwork.hidden = true; artwork.removeAttribute('src');
-      if (safeArtwork) { artwork.onload = () => { artwork.hidden = false; }; artwork.onerror = () => { artwork.hidden = true; }; artwork.src = safeArtwork; }
-    }
+    artwork.update(bot);
     const source = bot?.current || '';
     text('#music-source-kind', /(?:youtube\.com|youtu\.be)/i.test(source) ? 'YouTube' : /^https?:/i.test(source) ? 'Stream / Radio' : source ? 'Lokale Datei' : 'Audio');
     text(
@@ -434,6 +430,7 @@ export async function mount(root, api) {
     revision++;
     clearTimeout(timer);
     abort.abort();
+    artwork.dispose();
     disposeVideo?.();
     root.replaceChildren();
   };

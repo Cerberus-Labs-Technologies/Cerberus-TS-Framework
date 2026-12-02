@@ -70,7 +70,7 @@ class MusicPlugin : JavaPlugin() {
         if (server.web.isAvailable) {
             server.web.registerController(MusicWebController(this, music))
             server.web.registerPage(WebPage("control", "Musik-Bots", "Musik abspielen, Bots verbinden und Warteschlangen verwalten.", "index.js", "style.css", 50),
-                mapOf("index.js" to "web/index.js", "style.css" to "web/style.css", "video.js" to "web/video.js", "preview.js" to "web/preview.js", "persistence.js" to "web/persistence.js"))
+                mapOf("index.js" to "web/index.js", "style.css" to "web/style.css", "video.js" to "web/video.js", "preview.js" to "web/preview.js", "persistence.js" to "web/persistence.js", "artwork.js" to "web/artwork.js"))
         }
         if (startupProfiles.isNotEmpty()) {
             worker.execute {
@@ -177,6 +177,7 @@ class MusicPlugin : JavaPlugin() {
                     .also { it.putArray("queued"); it.put("error", restoreErrors[kind to profile.id]) }
             node.put("permanent", profile.permanent).put("startSource", profile.startSource)
                 .put("channelId", profile.channelId).put("nickname", profile.nickname)
+            if (kind == "audio") node.put("avatarRevision", music.avatar(profile.id)?.revision)
             node.put("external", profile.externalServer != null)
             profile.externalServer?.let { target ->
                 node.putObject("server").put("host", target.host).put("port", target.port)
@@ -184,6 +185,11 @@ class MusicPlugin : JavaPlugin() {
             }
             node
         }
+    }
+    internal fun avatar(id: String): labs.cerberus.ts.music.MusicAvatar {
+        requireProfile("audio", id)
+        return getService(MusicService::class.java).avatar(id)
+            ?: throw RestException(404, "Für diesen Bot ist noch kein Avatar verfügbar.")
     }
     private fun connectProfile(profile: BotProfile) {
         val music = getService(MusicService::class.java)

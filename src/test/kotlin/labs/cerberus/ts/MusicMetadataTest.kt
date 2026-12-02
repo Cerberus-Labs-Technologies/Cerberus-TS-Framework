@@ -69,6 +69,8 @@ class MusicMetadataTest {
     }
     @Test fun `presentation follows the latest title but volume changes do not reupload the avatar`() {
         val descriptions = CopyOnWriteArrayList<String>(); val avatars = AtomicInteger()
+        val images = CopyOnWriteArrayList<ByteArray>()
+        val denyAvatar = java.util.concurrent.atomic.AtomicBoolean()
         val voice = object : VoiceConnection {
             override val isConnected = true
             override val clientId = 1
@@ -80,7 +82,10 @@ class MusicMetadataTest {
             override fun onOpus(listener: (Int, ByteArray) -> Unit) = AutoCloseable {}
             override fun privateMessage(clientId: Int, message: String) {}
             override fun setDescription(description: String) { descriptions += description }
-            override fun setAvatar(image: ByteArray) { assertNotNull(ImageIO.read(ByteArrayInputStream(image))); avatars.incrementAndGet() }
+            override fun setAvatar(image: ByteArray) {
+                check(!denyAvatar.get()) { "Fixture avatar upload rejected" }
+                assertNotNull(ImageIO.read(ByteArrayInputStream(image))); images += image.copyOf(); avatars.incrementAndGet()
+            }
             override fun close() {}
         }
         fun await(condition: () -> Boolean) {
@@ -91,13 +96,25 @@ class MusicMetadataTest {
         MusicPresentation(voice, 25).use { presentation ->
             val first = PresentationSnapshot(TrackMetadata("First song"), MusicPhase.PLAYING, 25)
             presentation.update(first)
-            await { avatars.get() == 1 }
+            await { avatars.get() == 1 && presentation.avatar != null }
+            val firstAvatar = assertNotNull(presentation.avatar)
+            assertTrue(firstAvatar.dataUrl.startsWith("data:image/jpeg;base64,"))
+            val jpeg = java.util.Base64.getDecoder().decode(firstAvatar.dataUrl.substringAfter(','))
+            assertEquals(300, ImageIO.read(ByteArrayInputStream(jpeg)).width)
+            assertContentEquals(images.first(), jpeg)
+            assertEquals(java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(jpeg)), firstAvatar.revision)
             val second = first.copy(track = TrackMetadata("Second song"))
             presentation.update(second)
-            await { avatars.get() == 2 && descriptions.last().contains("Second song") }
+            await { avatars.get() == 2 && descriptions.last().contains("Second song") && presentation.avatar?.revision != firstAvatar.revision }
+            val secondAvatar = presentation.avatar
             presentation.update(second.copy(volume = 60))
             await { descriptions.last().contains("60 %") }
             assertEquals(2, avatars.get()); assertNull(presentation.error)
+            assertEquals(secondAvatar, presentation.avatar)
+            denyAvatar.set(true)
+            presentation.update(second.copy(track = TrackMetadata("Rejected avatar")))
+            await { presentation.error != null }
+            assertEquals(secondAvatar, presentation.avatar) // Never advertise an image the server rejected.
         }
     }
 }

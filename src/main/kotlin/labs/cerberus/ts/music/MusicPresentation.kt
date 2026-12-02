@@ -13,6 +13,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import javax.imageio.ImageIO
 
+/** Immutable copy of the last image successfully published as this client's avatar. */
+data class MusicAvatar(val revision: String, val dataUrl: String)
+
 enum class MusicPhase { STOPPED, LOADING, PLAYING, PAUSED, ERROR }
 internal data class PresentationSnapshot(val track: TrackMetadata?, val phase: MusicPhase, val volume: Int)
 
@@ -112,6 +115,7 @@ internal class MusicPresentation(private val voice: VoiceConnection, private val
     private var lastDescription: String? = null
     private var lastAvatar: Pair<TrackMetadata?, MusicPhase>? = null
     @Volatile var error: String? = null; private set
+    @Volatile var avatar: MusicAvatar? = null; private set
     init { require(intervalMillis > 0); executor.scheduleWithFixedDelay(::publish, 0, intervalMillis, TimeUnit.MILLISECONDS) }
     fun update(value: PresentationSnapshot) { latest.set(value) }
     private fun publish() {
@@ -124,7 +128,10 @@ internal class MusicPresentation(private val voice: VoiceConnection, private val
             if (key != lastAvatar) {
                 val image = MusicArtwork.render(snapshot)
                 if (latest.get() != snapshot) return
-                voice.setAvatar(image); lastAvatar = key
+                voice.setAvatar(image)
+                avatar = MusicAvatar(java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(image)),
+                    "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(image))
+                lastAvatar = key
             }
             error = null
         } catch (e: Exception) {

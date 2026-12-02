@@ -41,6 +41,8 @@ class MusicService(private val directory: Path, private val config: MusicConfig 
     }
     @Synchronized fun bot(id: String): MusicBot = bots[id] ?: throw IllegalArgumentException("Unbekannter Musik-Bot: $id")
     @Synchronized fun list(): List<MusicStatus> = bots.values.map { it.status() }
+    /** Cached avatar only: reading it never performs a TeamSpeak file transfer. */
+    @Synchronized fun avatar(id: String): MusicAvatar? = bots[id]?.avatar()
     fun remove(id: String) { val bot = synchronized(this) { bots.remove(id) } ?: throw IllegalArgumentException("Unbekannter Musik-Bot: $id"); bot.close() }
     override fun close() {
         val owned = synchronized(this) { if (closed) return; closed = true; bots.values.toList().also { bots.clear() } }
@@ -99,6 +101,7 @@ class MusicBot internal constructor(val id: String, private val voice: VoiceConn
     fun move(channelId: Int, password: String? = null) { require(channelId > 0); voice.move(channelId, password) }
     fun skip() { synchronized(lock) { active?.close(); voice.clearAudio(); voice.paused = false; metadata = null; phase = MusicPhase.STOPPED; present(); lock.notifyAll() } }
     fun stop() { synchronized(lock) { queue.clear(); active?.close(); voice.clearAudio(); voice.paused = false; metadata = null; phase = MusicPhase.STOPPED; present(); lock.notifyAll() } }
+    fun avatar(): MusicAvatar? = presentation?.avatar
     fun status(): MusicStatus = synchronized(lock) {
         MusicStatus(id, voice.clientId, voice.isConnected, active?.source, queue.toList(), voice.paused, volume, lastError,
             metadata, effectivePhase(), presentation?.error)

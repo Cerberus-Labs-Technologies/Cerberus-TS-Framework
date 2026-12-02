@@ -61,6 +61,9 @@ public class WebPreview {
           public boolean getPaused() { return paused; }
           public void setPaused(boolean value) { paused = value; }
           public int getBufferedPackets() { return 0; }
+          public boolean getSupportsPresentation() { return true; }
+          public void setDescription(String description) {}
+          public void setAvatar(byte[] image) {}
           public void move(int channel, String password) {}
           public void sendOpus(byte[] packet) { try { while (paused && open) Thread.sleep(20); Thread.sleep(20); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } }
           public void clearAudio() {}

@@ -48,6 +48,9 @@ class MusicWebTest {
                     override val clientId = 42
                     override var paused = false
                     override val bufferedPackets = 0
+                    override val supportsPresentation = true
+                    override fun setDescription(description: String) {}
+                    override fun setAvatar(image: ByteArray) {}
                     override fun move(channelId: Int, password: String?) { channel.set(channelId) }
                     override fun sendOpus(packet: ByteArray) { packets.incrementAndGet(); Thread.sleep(20) }
                     override fun clearAudio() {}
@@ -131,6 +134,16 @@ class MusicWebTest {
                                 assertEquals(400, request("POST", "/bots", """{"id":"radio","channelId":null}""").statusCode())
                                 assertEquals(200, request("POST", "/bots", create).statusCode()); assertEquals(7, channel.get())
                                 assertEquals(409, request("POST", "/bots", create).statusCode())
+                                assertEquals(401, request("GET", "/bots/radio/avatar", token = null).statusCode())
+                                assertEquals(404, request("GET", "/bots/missing/avatar", token = read).statusCode())
+                                eventually { request("GET", "/bots/radio/avatar", token = read).statusCode() == 200 }
+                                val avatar = mapper.readTree(request("GET", "/bots/radio/avatar", token = read).body())
+                                val published = mapper.readTree(request("GET", "/bots", token = read).body())[0]
+                                assertEquals(avatar["revision"].asText(), published["avatarRevision"].asText())
+                                assertFalse(published.toString().contains("base64"))
+                                assertTrue(request("GET", "/bots/radio/avatar", token = read).headers().firstValue("Cache-Control").orElse("").contains("no-store"))
+                                val jpeg = java.util.Base64.getDecoder().decode(avatar["dataUrl"].asText().substringAfter(','))
+                                assertEquals(300, javax.imageio.ImageIO.read(ByteArrayInputStream(jpeg)).width)
                                 assertEquals(401, request("POST", "/bots/radio/actions", """{"action":"stop"}""", read).statusCode())
                                 assertEquals(401, request("DELETE", "/bots/radio", token = read).statusCode())
                                 for (body in listOf("""{"action":"volume","volume":101}""", """{"action":"play","source":""}""", """{"action":"move","channelId":0}""", """{"action":"execute"}""", """{"action":"volume"}""")) assertEquals(400, action(body).statusCode(), body)
@@ -146,6 +159,7 @@ class MusicWebTest {
                                 assertEquals(200, action("""{"action":"skip"}""").statusCode()); eventually { music.bot("radio").status().queued.isEmpty() }
                                 assertEquals(200, action("""{"action":"stop"}""").statusCode()); eventually { music.bot("radio").status().current == null }
                                 assertEquals(204, request("DELETE", "/bots/radio").statusCode()); assertTrue(connected.isEmpty())
+                                assertEquals(404, request("GET", "/bots/radio/avatar").statusCode())
                                 val executor = Executors.newSingleThreadExecutor()
                                 try {
                                     val pending = executor.submit<HttpResponse<String>> { request("POST", "/bots", """{"id":"blocked","channelId":7,"nickname":"Blocked"}""") }

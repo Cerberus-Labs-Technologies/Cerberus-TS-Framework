@@ -14,6 +14,8 @@ class MusicWebController(private val plugin: MusicPlugin, private val music: Mus
     data class Channel(val id: Int, val parentId: Int, val name: String)
 
     @RequestMapping(RequestMethod.GET, "/bots") fun bots() = plugin.statuses("audio")
+    @RequestMapping(RequestMethod.GET, "/bots/{id}/avatar")
+    fun avatar(@PathParam("id") id: String) = plugin.avatar(id)
     @RequestMapping(RequestMethod.GET, "/channels") fun channels(): List<Channel> {
         val server = plugin.server.teamSpeak
         if (!server.isConnected) throw RestException(503, "Die Query-Verbindung zum TeamSpeak-Server fehlt.")

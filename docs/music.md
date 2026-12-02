@@ -52,6 +52,8 @@ Das gebündelte Pelican-Image enthält Plugin und Oberfläche; `CERBERUS_BUNDLED
 4. Pause/Fortsetzen, nächster Titel, Stoppen mit Leeren der Queue, Lautstärke, Channelwechsel und
    Trennen des ausgewählten Bots lassen sich auf derselben Seite bedienen.
 
+Das Bild beim Musikplayer zeigt bevorzugt das verfügbare HTTPS-Titelcover. Fehlt es oder kann es nicht geladen werden, erscheint der zuletzt erfolgreich vom Bot hochgeladene **TeamSpeak-Avatar**, einschließlich seiner Titelkarte bei Radiosendern ohne Cover. Nur wenn beides fehlt, bleibt die Schallplatte als Platzhalter sichtbar. Das Bild wechselt automatisch mit dem Titel und dem ausgewählten Bot. Der Avatar wird authentifiziert aus dem Framework-Cache gelesen; dafür ist kein zusätzlicher TeamSpeak-Dateitransfer nötig.
+
 Titel, Künstler, Radiosender, Wiedergabe- und Anzeigefehler sowie die Warteschlange werden alle vier Sekunden
 aktualisiert. Ungesendete Formulareingaben bleiben dabei erhalten. Eine angenommene Wiedergabeaktion bedeutet,
 dass die Quelle im Hintergrund geladen wird; Fehler bei FFmpeg oder YouTube erscheinen anschließend beim Bot.
@@ -65,7 +67,8 @@ Die Plugin-API liegt unter `/api/plugins/music`:
 
 | Methode | Pfad | Inhalt |
 | --- | --- | --- |
-| GET | `/bots` | Status aller Musik-Bots dieser Instanz |
+| GET | `/bots` | Status aller Musik-Bots dieser Instanz, einschließlich `avatarRevision` |
+| GET | `/bots/{id}/avatar` | Letzter hochgeladener Avatar als `{ "revision": "…", "dataUrl": "data:image/jpeg;base64,…" }`; 404, wenn noch keiner verfügbar ist |
 | GET | `/channels` | Aktuelle Channel-Auswahl des TeamSpeak-Servers |
 | POST | `/bots` | `{ "id": "radio", "channelId": 1, "nickname": "Cerberus Music" }`, optional `channelPassword` |
 | POST | `/bots/{id}/actions` | `action`: `play`, `enqueue`, `pause`, `resume`, `skip`, `stop`, `volume` oder `move`; dazu `source`, `volume` oder `channelId` und optional `channelPassword` |
