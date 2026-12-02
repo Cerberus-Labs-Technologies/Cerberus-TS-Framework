@@ -7,14 +7,31 @@ import java.nio.file.StandardCopyOption.*
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.attribute.PosixFilePermissions
 
+/** Password is written only to the owner's private profile file, never to status responses. */
+data class MusicServer(val host: String, val port: Int = 9987, val password: String? = null) {
+    fun validated(): MusicServer {
+        require(host.isNotEmpty() && host.length <= 253 && host.matches(Regex("[A-Za-z0-9._:-]+")) &&
+            (!host.contains(':') || host.count { it == ':' } >= 2 && host.matches(Regex("[A-Fa-f0-9:.]+")))) {
+            "Server-Adresse ohne Protokoll und Port eingeben (Hostname, IPv4 oder IPv6)."
+        }
+        require(port in 1..65535) { "Voice-UDP-Port: 1 bis 65535." }
+        require(password == null || password.length <= 1024 && password.none { it.isISOControl() }) { "Ungültiges Server-Passwort." }
+        return this
+    }
+    override fun toString() = "MusicServer(host=$host, port=$port)"
+}
+
 /** Definitions are independent of playback state. Only permanent definitions reach disk. */
 internal data class BotProfile(val kind: String, val id: String, val channelId: Int, val nickname: String,
     val channelPassword: String? = null, val permanent: Boolean = false, val startSource: String? = null,
-    val volume: Int = 25) {
+    val volume: Int = 25, val externalServer: MusicServer? = null) {
     fun validated(): BotProfile {
         require(kind in setOf("audio", "video"))
         require(id.matches(Regex("[a-z][a-z0-9_-]{0,19}"))) { "Bot-ID: maximal 20 Kleinbuchstaben, Ziffern, _ oder -." }
-        require(channelId > 0) { "Ungültiger Channel." }
+        externalServer?.validated()
+        require(externalServer == null || kind == "audio") { "Externe Server werden für Audio-Bots unterstützt." }
+        require(channelId > 0 || channelId == 0 && externalServer != null) { "Ungültiger Channel." }
+        require(channelId != 0 || channelPassword.isNullOrEmpty()) { "Für einen Channel mit Passwort seine Channel-ID angeben." }
         require(nickname.length in 3..30 && nickname.none { it.isISOControl() }) { "Name: 3 bis 30 Zeichen ohne Steuerzeichen" }
         require(volume in 0..100) { "Lautstärke: 0 bis 100." }
         require(channelPassword == null || channelPassword.length <= 1024) { "Channel-Passwort zu lang." }

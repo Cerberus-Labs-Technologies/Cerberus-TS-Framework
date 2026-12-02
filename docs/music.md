@@ -80,7 +80,30 @@ Neue Bots sind standardmäßig **temporär**: Beim Beenden des Frameworks oder E
 
 Bei vorhandenen Bots **Verbindung verwalten** öffnen, **Lebensdauer** und **Startquelle** setzen und **Startverhalten speichern** anklicken. Das unterbricht die aktuelle Wiedergabe nicht. Pause, Stoppen, die aktuelle Wiedergabe und die Queue verändern die Startquelle nicht; laufende Queues und Positionen werden nicht wiederhergestellt. **Bot entfernen** löscht auch das gespeicherte Profil. **Temporär** entfernt den Bot aus dem Autostart, ohne ihn sofort zu trennen.
 
-Profile liegen unter `<data.directory>/plugins/music/bots.json` und bleiben bei Plugin- oder Container-Updates erhalten, solange das Datenverzeichnis erhalten bleibt. Die Datei enthält gegebenenfalls Channel-Passwörter und hat auf POSIX-Systemen nur Lese-/Schreibrechte für den Eigentümer. Die HTTP-Statusantworten geben keine Passwörter aus. Das Server-Passwort stammt weiterhin aus `CERBERUS_VOICE_PASSWORD`.
+### Musikbots auf externen Servern
+
+Unter **Bot verbinden → TeamSpeak-Server → Externer Server** die Server-Adresse, den **Voice-Port (UDP)** und gegebenenfalls das Server-Passwort eintragen. Adresse und Port werden getrennt angegeben; es werden kein Query-Port und kein Query-Konto benötigt. Der Voice-Client unterstützt TS3- und TS6-Server.
+
+Die **Start-Channel-ID** bezieht sich auf den externen Server: **0** lässt den Bot im beim Login ausgewählten Standardchannel. Für einen bestimmten, gegebenenfalls geschützten Channel seine positive ID und sein Channel-Passwort angeben. Unter **Verbindung verwalten** lässt sich der Bot über die Ziel-Channel-ID innerhalb dieses Servers verschieben. Die Channel-Auswahlliste des Hauptservers wird dafür nicht verwendet. Das Ziel steht beim ausgewählten Bot; externe Bots sind in der Liste als **Extern** markiert.
+
+Bei **Permanent** werden das externe Serverziel und seine Zugangsdaten zusammen mit Channel, Lautstärke und Startquelle gespeichert. **Erneut verbinden** verwendet dieselben Daten. Die externe Verbindung funktioniert unabhängig vom ServerQuery-Zugang des Hauptservers. Zum Wechsel auf einen anderen Server den Bot entfernen und mit dem neuen Ziel anlegen. Videobots verwenden weiterhin den Hauptserver.
+
+Die API akzeptiert bei `POST /bots` zusätzlich `externalServer`, beispielsweise:
+
+```json
+{
+  "id": "remote_radio",
+  "nickname": "Cerberus Radio",
+  "channelId": 0,
+  "externalServer": { "host": "ts.example.org", "port": 9987 },
+  "permanent": true,
+  "startSource": "https://example.org/radio-stream"
+}
+```
+
+Das optionale Feld `externalServer.password` enthält das Server-Passwort. Ohne `externalServer` bleibt das bisherige Hauptserver-Verhalten erhalten. `GET /bots` ergänzt `external` sowie bei externen Bots `server.host`, `server.port` und `server.passwordConfigured`; Passwörter werden nicht zurückgegeben. Beim späteren Verschieben muss `channelId` positiv sein.
+
+Profile liegen unter `<data.directory>/plugins/music/bots.json` und bleiben bei Plugin- oder Container-Updates erhalten, solange das Datenverzeichnis erhalten bleibt. Die Datei enthält gegebenenfalls Server- und Channel-Passwörter und hat auf POSIX-Systemen nur Lese-/Schreibrechte für den Eigentümer. Die HTTP-Statusantworten geben keine Passwörter aus. Für den Hauptserver stammt das Server-Passwort weiterhin aus `CERBERUS_VOICE_PASSWORD`; externe Bots verwenden ausschließlich ihr eigenes Server-Passwort.
 
 Ein fehlgeschlagener automatischer Verbindungsaufbau löscht das Profil nicht und verhindert nicht den Start anderer Bots. Der Bot bleibt mit Fehlerstatus sichtbar; nach Korrektur von Channel, Server oder Rechten lässt er sich mit **Erneut verbinden** starten. Ist das Musik-Plugin deaktiviert, werden auch seine permanenten Bots nicht gestartet.
 

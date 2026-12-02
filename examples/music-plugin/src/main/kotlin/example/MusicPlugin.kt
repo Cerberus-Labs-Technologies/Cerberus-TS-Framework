@@ -77,7 +77,7 @@ class MusicPlugin : JavaPlugin() {
                 try {
                     startupProfiles.forEach { profile ->
                         if (!stopping.get()) runCatching { connectProfile(profile) }.onFailure {
-                            restoreErrors[profile.kind to profile.id] = "Automatischer Start fehlgeschlagen. Channel, Quelle und Verbindung prüfen und erneut verbinden."
+                            restoreErrors[profile.kind to profile.id] = "Automatischer Start fehlgeschlagen. ${connectionHint(it)} Erneut verbinden."
                             logger.warning("Permanenter ${profile.kind}-Bot ${profile.id} konnte nicht starten (${it.javaClass.simpleName}).")
                         }
                     }
@@ -95,10 +95,10 @@ class MusicPlugin : JavaPlugin() {
         status.presentationError?.let { append("; Beschreibung/Avatar: $it") }
     }
     internal fun createBot(id: String, channelId: Int, nickname: String, channelPassword: String? = null,
-        permanent: Boolean = false, startSource: String? = null, volume: Int = 50): MusicStatus {
+        permanent: Boolean = false, startSource: String? = null, volume: Int = 50, externalServer: MusicServer? = null): MusicStatus {
         check(profiles.get("audio", id) == null) { "Ein Bot mit dieser ID existiert bereits." }
         val profile = BotProfile("audio", id, channelId, nickname.ifBlank { "Cerberus Music $id".take(30) }, channelPassword,
-            permanent, startSource?.trim()?.takeIf { it.isNotEmpty() }, volume).validated()
+            permanent, startSource?.trim()?.takeIf { it.isNotEmpty() }, volume, externalServer).validated()
         connectProfile(profile)
         try { profiles.put(profile) } catch (e: Exception) { getService(MusicService::class.java).remove(id); ownedBots -= id; throw e }
         return getService(MusicService::class.java).bot(id).status()
@@ -108,11 +108,15 @@ class MusicPlugin : JavaPlugin() {
         val nickname = profile.nickname; val channelPassword = profile.channelPassword
         val name = nickname.ifBlank { "Cerberus Music $id".take(30) }
         require(name.length in 3..30 && name.none { it.isISOControl() }) { "Name: 3 bis 30 Zeichen ohne Steuerzeichen" }
-        val voice = server.teamSpeak
-        if (!voice.isConnected) throw RestException(503, "Die Query-Verbindung zum TeamSpeak-Server fehlt.")
-        val status = getService(MusicService::class.java).create(id, voice.config.host,
-            voice.serverInfo().getValue("virtualserver_port").toInt(), channelId, name,
-            System.getenv("CERBERUS_VOICE_PASSWORD"), channelPassword)
+        // An external client needs only its own voice connection, independently of the main Query.
+        val target = profile.externalServer ?: run {
+            val voice = server.teamSpeak
+            if (!voice.isConnected) throw RestException(503, "Die Query-Verbindung zum TeamSpeak-Server fehlt.")
+            MusicServer(voice.config.host, voice.serverInfo().getValue("virtualserver_port").toInt(),
+                System.getenv("CERBERUS_VOICE_PASSWORD"))
+        }
+        val status = getService(MusicService::class.java).create(id, target.host, target.port, channelId, name,
+            target.password, channelPassword)
         synchronized(ownership) {
             if (stopping.get()) {
                 getService(MusicService::class.java).remove(id)
@@ -173,6 +177,12 @@ class MusicPlugin : JavaPlugin() {
                     .also { it.putArray("queued"); it.put("error", restoreErrors[kind to profile.id]) }
             node.put("permanent", profile.permanent).put("startSource", profile.startSource)
                 .put("channelId", profile.channelId).put("nickname", profile.nickname)
+            node.put("external", profile.externalServer != null)
+            profile.externalServer?.let { target ->
+                node.putObject("server").put("host", target.host).put("port", target.port)
+                    .put("passwordConfigured", !target.password.isNullOrEmpty())
+            }
+            node
         }
     }
     private fun connectProfile(profile: BotProfile) {
@@ -200,7 +210,10 @@ class MusicPlugin : JavaPlugin() {
         val profile = requireProfile(kind, id)
         val updated = when (action) {
             "volume" -> profile.copy(volume = volume ?: throw RestException(400, "Lautstärke fehlt.")).validated()
-            "move" -> profile.copy(channelId = channelId ?: throw RestException(400, "Channel fehlt."), channelPassword = channelPassword).validated()
+            "move" -> {
+                require(channelId != null && channelId > 0) { "Zum Verschieben eine positive Channel-ID angeben." }
+                profile.copy(channelId = channelId, channelPassword = channelPassword).validated()
+            }
             else -> profile
         }
         val music = getService(MusicService::class.java)
@@ -215,7 +228,7 @@ class MusicPlugin : JavaPlugin() {
             if (kind == "audio" && music.list().any { it.id == id }) { music.remove(id); ownedBots -= id }
             if (kind == "video" && music.video.list().any { it.id == id }) { music.video.remove(id); ownedVideoBots -= id }
             try { connectProfile(profile) } catch (e: Exception) {
-                restoreErrors[kind to id] = "Verbindung fehlgeschlagen. Channel und Verbindung prüfen."
+                restoreErrors[kind to id] = "Verbindung fehlgeschlagen. ${connectionHint(e)}"
                 throw e
             }
         } else if (kind == "video") {
@@ -251,9 +264,25 @@ class MusicPlugin : JavaPlugin() {
                 is RestException -> throw cause
                 is IllegalArgumentException -> throw RestException(400, cause.message ?: "Ungültige Musik-Eingabe.")
                 is IllegalStateException -> throw RestException(409, cause.message ?: "Musik-Aktion derzeit nicht möglich.")
-                else -> { logger.warning("Musik-Webaktion fehlgeschlagen: ${cause?.javaClass?.simpleName}"); throw RestException(502, "Die Musik-Aktion ist fehlgeschlagen. Verbindung und Serverrechte prüfen.") }
+                else -> { logger.warning("Musik-Webaktion fehlgeschlagen: ${cause?.javaClass?.simpleName}"); throw RestException(502, "Die Musik-Aktion ist fehlgeschlagen. ${connectionHint(cause)}") }
             }
         }
+    }
+    /** Only known protocol codes become text; never forward raw remote messages or credentials. */
+    private fun connectionHint(failure: Throwable?): String {
+        var cause = failure
+        repeat(8) {
+            when (cause?.message) {
+                "VOICE_PASSWORD_REJECTED" -> return "Das Server-Passwort wurde abgelehnt."
+                "VOICE_IDENTITY_REJECTED" -> return "Die Bot-Identität wurde vom Zielserver abgelehnt."
+                "VOICE_BANNED" -> return "Der Bot ist auf dem Zielserver gebannt."
+                "VOICE_FLOOD_REJECTED" -> return "Der Zielserver begrenzt Verbindungen. Später erneut versuchen."
+                "VOICE_VERSION_REJECTED" -> return "Der Zielserver hat die Client-Version abgelehnt."
+                "VOICE_CLONES_REJECTED" -> return "Der Zielserver erlaubt keine weitere Verbindung dieser Identität."
+            }
+            cause = cause?.cause
+        }
+        return "Server-Adresse, Voice-UDP-Port, Channel, Passwort und Serverrechte prüfen."
     }
     override fun onDisable() {
         stopping.set(true)

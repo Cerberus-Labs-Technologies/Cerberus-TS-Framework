@@ -24,7 +24,15 @@ export async function mount(root, api) {
           <form id="music-create" class="music-form">
             <div><label>Bot-ID<input aria-describedby="music-id-help" name="id" required pattern="[a-z](?:[a-z0-9_]|-){0,19}" maxlength="20" placeholder="radio" autocomplete="off"></label><small id="music-id-help">Kleinbuchstaben, Ziffern, _ und −; maximal 20 Zeichen.</small></div>
             <label>Anzeigename<input name="nickname" minlength="3" maxlength="30" placeholder="Cerberus Music radio" autocomplete="off"></label>
-            <label>Start-Channel<select name="channelId" required aria-label="Start-Channel"></select></label>
+            <label>TeamSpeak-Server<select name="target"><option value="main">Hauptserver</option><option value="external">Externer Server</option></select></label>
+            <div data-external-create class="music-form" hidden>
+              <label>Server-Adresse<input name="serverHost" maxlength="253" placeholder="ts.example.org" autocomplete="off"></label>
+              <label>Voice-Port (UDP)<input name="serverPort" type="number" min="1" max="65535" value="9987"></label>
+              <label>Server-Passwort <span class="music-muted">(optional)</span><input name="serverPassword" type="password" maxlength="1024" autocomplete="off"></label>
+              <label>Start-Channel-ID<input name="externalChannelId" type="number" min="0" max="2147483647" value="0"></label>
+              <small>0 = Standardchannel beim Beitritt. Für einen anderen Channel seine ID auf dem externen Server angeben. Es wird kein ServerQuery-Zugang benötigt.</small>
+            </div>
+            <label data-main-create>Start-Channel<select name="channelId" required aria-label="Start-Channel"></select></label>
             <label>Channel-Passwort <span class="music-muted">(optional)</span><input name="channelPassword" type="password" autocomplete="off"></label>
             <button type="submit" class="music-primary">Bot verbinden</button>
           </form>
@@ -68,7 +76,8 @@ export async function mount(root, api) {
           <fieldset id="music-connection" disabled>
             <legend class="music-sr">Bot-Verbindung ändern</legend>
             <form id="music-move-form" class="music-form music-separated">
-              <label>Ziel-Channel<select name="channelId" required aria-label="Ziel-Channel"></select></label>
+              <label data-main-move>Ziel-Channel<select name="channelId" required aria-label="Ziel-Channel"></select></label>
+              <label data-external-move hidden>Ziel-Channel-ID auf dem externen Server<input name="externalChannelId" type="number" min="1" max="2147483647" placeholder="Channel-ID"></label>
               <label>Passwort des Ziel-Channels <span class="music-muted">(optional)</span><input name="channelPassword" type="password" autocomplete="off"></label>
               <button type="submit">In Channel verschieben</button>
             </form>
@@ -111,9 +120,22 @@ export async function mount(root, api) {
     find("#music-controls").disabled = busy || !selectedBot()?.connected;
     find("#music-connection").disabled = busy || !selectedBot();
     for (const input of find('#music-source-form').elements) input.disabled = busy || !selectedBot()?.connected;
-    for (const input of find("#music-create").elements)
-      input.disabled =
-        busy || (input.type === "submit" && !find('[name="channelId"]').value);
+    const external = find('#music-create [name="target"]').value === 'external';
+    find('[data-external-create]').hidden = !external;
+    find('[data-main-create]').hidden = external;
+    for (const input of find("#music-create").elements) {
+      input.disabled = busy || (!!input.closest('[data-external-create]') && !external) ||
+        (!!input.closest('[data-main-create]') && external) ||
+        (input.type === "submit" && !external && !find('#music-create [name="channelId"]').value);
+      if (['serverHost', 'serverPort', 'externalChannelId'].includes(input.name)) input.required = external;
+    }
+    const externalBot = !!selectedBot()?.external;
+    find('[data-main-move]').hidden = externalBot;
+    find('[data-external-move]').hidden = !externalBot;
+    find('#music-move-form [name="channelId"]').disabled = externalBot;
+    const externalChannel = find('#music-move-form [name="externalChannelId"]');
+    externalChannel.disabled = !externalBot;
+    externalChannel.required = externalBot;
     for (const button of buttons.values()) button.disabled = busy;
     root.setAttribute("aria-busy", String(busy));
   }
@@ -140,7 +162,7 @@ export async function mount(root, api) {
       }
       if (!button.firstChild) button.innerHTML = '<span class="music-bot-icon" aria-hidden="true">♫</span><span class="music-bot-info"><strong></strong><small></small></span><span class="music-bot-dot"></span>';
       button.querySelector('strong').textContent = bot.id;
-      button.querySelector('small').textContent = (bot.permanent ? 'Permanent · ' : 'Temporär · ') + (bot.metadata?.title || (bot.connected ? 'Verbunden' : 'Getrennt'));
+      button.querySelector('small').textContent = (bot.permanent ? 'Permanent · ' : 'Temporär · ') + (bot.external ? 'Extern · ' : '') + (bot.metadata?.title || (bot.connected ? 'Verbunden' : 'Getrennt'));
       button.dataset.connected = String(bot.connected);
       button.setAttribute('aria-label', bot.id + (bot.connected ? ' · verbunden' : ' · getrennt'));
       button.setAttribute("aria-pressed", String(bot.id === selected));
@@ -151,6 +173,12 @@ export async function mount(root, api) {
     );
     find("#music-empty").hidden = bots.length > 0;
     const bot = selectedBot();
+    const moveForm = find('#music-move-form');
+    if (moveForm.dataset.bot !== bot?.id) {
+      moveForm.dataset.bot = bot?.id || '';
+      moveForm.elements.externalChannelId.value = bot?.channelId > 0 ? String(bot.channelId) : '';
+      moveForm.elements.channelPassword.value = '';
+    }
     const phase = !bot
       ? "Kein Bot gewählt"
       : !bot.connected
@@ -196,7 +224,7 @@ export async function mount(root, api) {
     text(
       "#music-client",
       bot
-        ? `Bot ${bot.id} · Client-ID ${bot.clientId} · Channel ${bot.channelId} · ${bot.connected ? "Verbunden" : "Getrennt"} · ${bot.volume} % Lautstärke`
+        ? `Bot ${bot.id} · ${bot.external ? `${bot.server.host.includes(':') ? `[${bot.server.host}]` : bot.server.host}:${bot.server.port}` : 'Hauptserver'} · Client-ID ${bot.clientId} · ${bot.channelId ? `Channel ${bot.channelId}` : 'Standardchannel beim Beitritt'} · ${bot.connected ? "Verbunden" : "Getrennt"} · ${bot.volume} % Lautstärke`
         : "Kein Bot gewählt.",
     );
     for (const [selector, error] of [
@@ -264,6 +292,7 @@ export async function mount(root, api) {
         selected = result.id;
         find("#music-create-details").open = false;
         find('#music-create [name="channelPassword"]').value = "";
+        find('#music-create [name="serverPassword"]').value = "";
       }
       if (body?.action === "volume") find("#music-volume").dataset.dirty = "";
       if (body?.action === "move")
@@ -288,6 +317,7 @@ export async function mount(root, api) {
   const action = (body, message) =>
     write(`${botPath()}/actions`, body, message);
   persistence = mountPersistence(audioPanel, "music", write, action);
+  find('#music-create [name="target"]').addEventListener('change', locks);
   find("#music-create").addEventListener("submit", (event) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -296,8 +326,13 @@ export async function mount(root, api) {
       {
         id: data.get("id"),
         nickname: data.get("nickname"),
-        channelId: Number(data.get("channelId")),
+        channelId: Number(data.get(data.get('target') === 'external' ? 'externalChannelId' : 'channelId')),
         channelPassword: data.get("channelPassword") || null,
+        externalServer: data.get('target') === 'external' ? {
+          host: String(data.get('serverHost')).trim().replace(/^\[([^\]]+)\]$/, '$1'),
+          port: Number(data.get('serverPort')),
+          password: data.get('serverPassword') || null,
+        } : null,
         ...persistence.create(data),
       },
       "Musik-Bot verbunden.",
@@ -346,7 +381,7 @@ export async function mount(root, api) {
     void action(
       {
         action: "move",
-        channelId: Number(data.get("channelId")),
+        channelId: Number(data.get(selectedBot()?.external ? 'externalChannelId' : 'channelId')),
         channelPassword: data.get("channelPassword") || null,
       },
       "Bot-Channel aktualisiert.",

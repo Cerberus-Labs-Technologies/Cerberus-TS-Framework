@@ -7,7 +7,8 @@ import labs.cerberus.ts.rest.*
 @RestController("")
 class MusicWebController(private val plugin: MusicPlugin, private val music: MusicService) {
     data class Create(val id: String, val channelId: Int, val nickname: String = "", val channelPassword: String? = null,
-        val permanent: Boolean = false, val startSource: String? = null, val volume: Int? = null)
+        val permanent: Boolean = false, val startSource: String? = null, val volume: Int? = null,
+        val externalServer: MusicServer? = null)
     data class Action(val action: String, val source: String? = null, val volume: Int? = null,
         val channelId: Int? = null, val channelPassword: String? = null)
     data class Channel(val id: Int, val parentId: Int, val name: String)
@@ -19,7 +20,7 @@ class MusicWebController(private val plugin: MusicPlugin, private val music: Mus
         return server.channels(refresh = true).map { Channel(it.id, it.parentId, it.name) }
     }
     @RequestMapping(RequestMethod.POST, "/bots") fun create(@RequestBody body: Create) = plugin.webWrite {
-        plugin.createBot(body.id, body.channelId, body.nickname, body.channelPassword, body.permanent, body.startSource, body.volume ?: 50)
+        plugin.createBot(body.id, body.channelId, body.nickname, body.channelPassword, body.permanent, body.startSource, body.volume ?: 50, body.externalServer)
     }
     @RequestMapping(RequestMethod.DELETE, "/bots/{id}") fun remove(@PathParam("id") id: String) = plugin.webWrite {
         plugin.removeBot(id)
@@ -39,6 +40,7 @@ class MusicWebController(private val plugin: MusicPlugin, private val music: Mus
     }
     @RequestMapping(RequestMethod.GET, "/video") fun video() = mapOf("available" to music.video.available(), "bots" to plugin.statuses("video"), "maxViewers" to 4, "maxHeight" to 720)
     @RequestMapping(RequestMethod.POST, "/video") fun createVideo(@RequestBody body: Create) = plugin.webWrite {
+        require(body.externalServer == null) { "Externe Server werden für Audio-Bots unterstützt." }
         plugin.createVideoBot(body.id, body.channelId, body.nickname, body.channelPassword, body.permanent, body.startSource, body.volume ?: 25)
     }
     @RequestMapping(RequestMethod.POST, "/video/{id}/actions")

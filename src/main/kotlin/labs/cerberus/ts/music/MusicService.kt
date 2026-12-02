@@ -18,21 +18,26 @@ class MusicService(private val directory: Path, private val config: MusicConfig 
     val video = VideoService(directory, config)
     private val bots = linkedMapOf<String, MusicBot>()
     private var closed = false
+    /** channelId 0 keeps the server's default channel selected during login. */
     @Synchronized fun create(id: String, host: String, port: Int, channelId: Int,
         nickname: String = "Cerberus Music $id".take(30), serverPassword: String? = null, channelPassword: String? = null): MusicStatus {
         check(!closed) { "Music service closed" }
         require(id.matches(Regex("[a-z][a-z0-9_-]{0,19}"))) { "Bot-ID: Kleinbuchstaben, Ziffern, _ oder -, maximal 20 Zeichen" }
-        require(channelId > 0)
+        require(channelId >= 0)
+        require(channelId != 0 || channelPassword.isNullOrEmpty()) { "Channel-ID für das Channel-Passwort erforderlich" }
         check(id !in bots) { "Bot existiert bereits" }
         check(bots.size < config.maxBots) { "Maximale Bot-Anzahl erreicht" }
         val connection = provider.connect(host, port, directory.resolve("identities/$id.ini").toString(), nickname, serverPassword)
         try {
-            connection.move(channelId, channelPassword)
+            if (channelId > 0) connection.move(channelId, channelPassword)
             val resolver = MediaResolver(directory.resolve("files"), config)
             val bot = MusicBot(id, connection, config.maxQueue) { source, job -> FfmpegSource(resolver.resolve(source, job), config) }
             bots[id] = bot
             return bot.status()
-        } catch (e: Exception) { connection.close(); throw e }
+        } catch (e: Exception) {
+            try { connection.close() } catch (cleanup: Exception) { if (cleanup !== e) e.addSuppressed(cleanup) }
+            throw e
+        }
     }
     @Synchronized fun bot(id: String): MusicBot = bots[id] ?: throw IllegalArgumentException("Unbekannter Musik-Bot: $id")
     @Synchronized fun list(): List<MusicStatus> = bots.values.map { it.status() }

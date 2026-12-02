@@ -312,3 +312,5 @@
 
 .dark [data-plugin-page="music/control"] .music-status[data-phase="PAUSED"] { background:#41361f; color:#f2d18a; }
 [data-plugin-page="music/control"] .music-form .music-form { margin-top:0; }
+
+[data-plugin-page="music/control"] [hidden] { display: none !important; }
