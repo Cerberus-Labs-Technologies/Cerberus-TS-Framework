@@ -17,7 +17,16 @@ class MusicService(private val directory: Path, private val config: MusicConfig 
     private val provider: VoiceProvider = Ts3jVoiceProvider()) : AutoCloseable {
     val video = VideoService(directory, config)
     private val bots = linkedMapOf<String, MusicBot>()
+    private val settings = MusicSettings(directory.resolve("settings.json"), config.maxBots)
     private var closed = false
+    /** Counts every allocated audio bot, including disconnected clients, until explicitly removed. */
+    @Synchronized fun limits() = MusicLimits(settings.maxBots, bots.size)
+    /** Persist before publishing. Lowering the limit never disconnects existing clients. */
+    @Synchronized fun setMaxBots(maxBots: Int): MusicLimits {
+        check(!closed) { "Music service closed" }
+        settings.save(maxBots)
+        return limits()
+    }
     /** channelId 0 keeps the server's default channel selected during login. */
     @Synchronized fun create(id: String, host: String, port: Int, channelId: Int,
         nickname: String = "Cerberus Music $id".take(30), serverPassword: String? = null, channelPassword: String? = null): MusicStatus {
@@ -26,7 +35,7 @@ class MusicService(private val directory: Path, private val config: MusicConfig 
         require(channelId >= 0)
         require(channelId != 0 || channelPassword.isNullOrEmpty()) { "Channel-ID für das Channel-Passwort erforderlich" }
         check(id !in bots) { "Bot existiert bereits" }
-        check(bots.size < config.maxBots) { "Maximale Bot-Anzahl erreicht" }
+        if (bots.size >= settings.maxBots) throw MusicBotLimitException(settings.maxBots)
         val connection = provider.connect(host, port, directory.resolve("identities/$id.ini").toString(), nickname, serverPassword)
         try {
             if (channelId > 0) connection.move(channelId, channelPassword)

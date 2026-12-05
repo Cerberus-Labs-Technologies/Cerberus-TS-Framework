@@ -1,3 +1,4 @@
+import { MusicBotLimit } from "@/components/MusicBotLimit";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,11 +19,13 @@ export function PluginView({
   api,
   notify,
   refresh = 0,
+  canAdminister = false,
 }: {
   page: PluginPage;
   api: Api;
   notify: PluginApi["notify"];
   refresh?: number;
+  canAdminister?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string>();
@@ -155,6 +158,7 @@ export function PluginView({
   ]);
   return (
     <>
+      {page.plugin === "music" && page.id === "control" && <MusicBotLimit api={api} editable={canAdminister} refresh={refresh} />}
       {loading && (
         <div
           className="space-y-4"

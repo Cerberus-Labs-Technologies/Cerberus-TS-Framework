@@ -128,6 +128,32 @@ class MusicPersistenceTest {
         tokenRegistry = TokenService(directory.resolve("tokens.json"))
         return Session()
     }
+    @Test fun `lowered limit preserves running permanent external bots and restores excess profiles with actionable errors`() {
+        prepare()
+        session().use { s ->
+            s.post("/bots", """{"id":"local","channelId":7,"nickname":"Local","permanent":true,"startSource":"start.wav"}""")
+            s.post("/bots", """{"id":"remote","channelId":0,"nickname":"Remote","externalServer":{"host":"ts.example.org"},"permanent":true,"startSource":"start.wav"}""")
+            eventually { "Local" in packets && "Remote" in packets }
+            s.music.setMaxBots(1)
+            assertEquals(2, s.music.list().size)
+            assertTrue(s.music.list().all { it.connected && it.current == "start.wav" })
+            assertEquals(409, s.request("POST", "/bots/local/actions", """{"action":"connect"}""").statusCode())
+            assertTrue(s.music.list().all { it.connected && it.current == "start.wav" })
+            assertEquals(409, s.request("POST", "/bots", """{"id":"guest","channelId":7}""").statusCode())
+        }
+        session().use { s ->
+            eventually { s.bots().any { it["error"].asText().contains("Musik-Bot-Anzahl (1)") } }
+            assertEquals(1, s.music.list().size)
+            assertEquals(2, s.bots().size())
+            assertEquals(1, s.music.limits().maxBots)
+            val pending = s.bots().single { !it["connected"].asBoolean() }["id"].asText()
+            s.music.setMaxBots(2)
+            eventually { s.request("POST", "/bots/$pending/actions", """{"action":"connect"}""").statusCode() == 200 }
+            eventually { s.music.list().all { it.connected && it.current == "start.wav" } }
+            assertEquals(2, s.music.list().size)
+        }
+    }
+
     @Test fun `permanent bot restores its channel credentials volume and configured source after full restart`() {
         prepare()
         session().use { s ->

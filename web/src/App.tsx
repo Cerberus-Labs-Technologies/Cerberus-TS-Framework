@@ -905,6 +905,7 @@ function Workspace({
           ) : pluginPage ? (
             <PluginView
               page={pluginPage}
+              canAdminister={!session || session.user.role === "ADMIN"}
               api={api}
               notify={notify}
               refresh={refresh}

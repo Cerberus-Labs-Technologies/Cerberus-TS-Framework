@@ -12,6 +12,7 @@ class WebControlApi(private val bot: CerberusBot, rest: RestService) : AutoClose
         scope.own(rest.registerController(Controller()))
         scope.own(WebAdministrationApi(bot.server, rest))
         scope.own(WebPluginApi(bot.plugins, rest))
+        scope.own(WebMusicApi(bot.music, rest))
     }
     @RestController("/api/web")
     inner class Controller {

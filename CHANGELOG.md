@@ -2,6 +2,8 @@
 
 ## 2.0.0-SNAPSHOT
 
+- Musik-Bot-Limit im Webinterface für Administratoren ändern (1–32): sofortige Anwendung, atomare Speicherung und Anzeige belegter Plätze. Senken trennt keine vorhandenen Bots; permanente und externe Bots teilen das Limit, private Plugin-Musikdienste bleiben unabhängig.
+
 - Voice-Identitäten vor dem Beitritt auf mindestens Sicherheitsstufe 20 aufwerten und atomar speichern; Schlüssel, UID und bestehende Rechte bleiben erhalten. Bekannte Server-Ablehnungen als feste Fehlercodes statt pauschalem Verbindungs-Timeout melden.
 
 - Client-Strukturaufnahme drosselt jede Leseanfrage; bei TS 524 mit begrenzten Pausen wiederholen und spätere Anfragen verlangsamen. Dauerhafte Flood-Sperren brechen die Aufnahme ab. Gegen einen passwortgeschützten TS3-Server mit 45 Channels und je vier Gruppen geprüft.

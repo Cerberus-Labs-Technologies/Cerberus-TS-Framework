@@ -1,6 +1,7 @@
 package example
 
 import labs.cerberus.ts.plugin.JavaPlugin
+import labs.cerberus.ts.music.MusicBotLimitException
 import labs.cerberus.ts.music.MusicService
 import labs.cerberus.ts.music.MusicStatus
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
@@ -231,12 +232,20 @@ class MusicPlugin : JavaPlugin() {
             return statuses(kind).first { it.path("id").asText() == id }
         }
         if (action == "connect") {
-            if (kind == "audio" && music.list().any { it.id == id }) { music.remove(id); ownedBots -= id }
-            if (kind == "video" && music.video.list().any { it.id == id }) { music.video.remove(id); ownedVideoBots -= id }
-            try { connectProfile(profile) } catch (e: Exception) {
-                restoreErrors[kind to id] = "Verbindung fehlgeschlagen. ${connectionHint(e)}"
-                throw e
+            val reconnect = {
+                if (kind == "audio" && music.list().any { it.id == id }) { music.remove(id); ownedBots -= id }
+                if (kind == "video" && music.video.list().any { it.id == id }) { music.video.remove(id); ownedVideoBots -= id }
+                try { connectProfile(profile) } catch (e: Exception) {
+                    restoreErrors[kind to id] = "Verbindung fehlgeschlagen. ${connectionHint(e)}"
+                    throw e
+                }
             }
+            if (kind == "audio") synchronized(music) {
+                // Share the service lock with limit updates and creation; reject before removing an existing bot.
+                if (music.limits().let { it.allocatedBots > it.maxBots })
+                    throw RestException(409, "Musik-Bot-Limit überschritten. Vorhandene Bots entfernen oder das Limit erhöhen; dieser Bot bleibt unverändert.")
+                reconnect()
+            } else reconnect()
         } else if (kind == "video") {
             music.video.bot(id).action(action, source, volume, channelId, channelPassword)
         } else {
@@ -278,6 +287,7 @@ class MusicPlugin : JavaPlugin() {
     private fun connectionHint(failure: Throwable?): String {
         var cause = failure
         repeat(8) {
+            if (cause is MusicBotLimitException) return cause.message!!
             when (cause?.message) {
                 "VOICE_PASSWORD_REJECTED" -> return "Das Server-Passwort wurde abgelehnt."
                 "VOICE_IDENTITY_REJECTED" -> return "Die Bot-Identität wurde vom Zielserver abgelehnt."

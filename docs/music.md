@@ -38,6 +38,18 @@ Die UID lässt sich mit `!whoami` beim Query-Bot abfragen. Alle Musikbefehle ben
 Private Chatbefehle an den **Query-Bot** senden. Dieser steuert die getrennten Voice-Clients.
 Private Nachrichten direkt an einen Voice-Musik-Bot werden bislang nicht als Befehle verarbeitet.
 
+## Musik-Bot-Limit
+
+Unter **Musik-Bots → Musik-Bot-Limit** sehen alle angemeldeten Benutzer das aktuelle Limit und die belegten Plätze. Administratoren können eine ganze Zahl von **1 bis 32** eingeben und mit **Limit speichern** sofort anwenden; die Webrollen „Musik“ und „Betrachter“ haben nur Lesezugriff. Für API-Token ist ein expliziter Schreib-Scope für den Core-Endpunkt erforderlich.
+
+Das Limit zählt alle im gemeinsamen `MusicService` angelegten Audio-Bots: temporäre und permanente Bots, Hauptserver und externe Server sowie Bots anderer Plugins, sofern sie diesen Dienst verwenden. Auch ein getrennter Bot behält seinen Platz bis zum Entfernen. Gespeicherte Profile, die noch keinen Bot starten konnten, belegen keinen Platz. Videobots behalten ihre bisherige eigene Grenze. Plugins mit einem **privaten `MusicService` und eigenem Datenverzeichnis**, etwa ein Quizdienst, haben weiterhin ihre eigene Begrenzung; das Weblimit verändert sie nicht.
+
+**Senken trennt keinen vorhandenen Bot und unterbricht keine Wiedergabe.** Bei erreichtem oder überschrittenem Limit werden weitere Verbindungen abgelehnt. Nach Entfernen müssen weniger Plätze als das Limit belegt sein, bevor ein neuer Bot starten kann. Bei überschrittenem Limit wird auch „Erneut verbinden“ vor dem Trennen abgelehnt. Nach einem späteren Neustart starten permanente Profile in ihrer gespeicherten Reihenfolge bis zum Limit; übrige Profile bleiben mit einer verständlichen Limitmeldung erhalten und lassen sich nach einer Erhöhung erneut verbinden.
+
+Der Startwert kommt unverändert aus `music.max.bots` beziehungsweise `CERBERUS_MUSIC_MAX_BOTS` (Standard 4). Nach dem ersten Speichern hat `<data.directory>/music/settings.json` Vorrang, auch vor der Umgebungsvariable. Änderungen werden atomar gespeichert; bei einem Schreibfehler bleibt das bisherige Laufzeitlimit gültig. Das Datenverzeichnis muss bei Container-Updates erhalten bleiben. Eine beschädigte Einstellungsdatei wird beim Start abgelehnt und muss korrigiert werden. Zum Rücksetzen auf den Startwert die Datei bei gestopptem Framework entfernen.
+
+`GET /api/web/music/settings` liefert `maxBots`, `allocatedBots`, `minBots` und `upperBound`. `PUT /api/web/music/settings` akzeptiert ausschließlich `{ "maxBots": 8 }` mit einer ganzen JSON-Zahl von 1 bis 32. Ungültige Eingaben liefern HTTP 400, Schreibfehler HTTP 500. Cookie-Sitzungen benötigen die Rolle `ADMIN` und einen CSRF-Token; API-Token benötigen `PUT /api/web/music/settings` (oder einen passenden Core-Scope). Ein Schreib-Scope für `/api/plugins/music/*` reicht nicht aus. Die Kotlin-API ergänzt `music.limits()` und `music.setMaxBots(8)`; die initiale `MusicConfig` bleibt unverändert.
+
 ## Steuerung im Webinterface
 
 Das `music`-Plugin registriert bei aktiviertem Webinterface die Seite **Musik-Bots** in der Navigation.

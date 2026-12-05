@@ -85,3 +85,7 @@ Gruppenrechte über `PermissionService.grantGroup` setzen.
 Der alte Quellstand bleibt unter `legacy` als Nachschlagewerk, wird aber nicht gebaut oder ausgeliefert.
 
 Die erweiterten Verträge für [Konfiguration und Lokalisierung](configuration.md) sowie [Tasks](scheduler.md) dokumentieren die neue API einschließlich korrigierter Fehler im Altstand.
+
+## Änderbares Musik-Bot-Limit
+
+`MusicService.limits()` liefert die aktuelle Grenze und belegte Plätze; `setMaxBots(Int)` speichert eine Grenze von 1 bis 32 und wendet sie ohne Neustart an. `MusicConfig.maxBots` bleibt der Startwert. Ein gespeicherter Wert in `<data.directory>/music/settings.json` hat Vorrang vor Properties und Umgebungsvariablen. Bestehende Bots bleiben beim Senken verbunden; spätere Starts und Wiederverbindungen beachten die neue Grenze. Permanente Profile oberhalb des Limits bleiben nach einem Neustart als erneut verbindbare Profile sichtbar. Details, API und Abgrenzung privater Plugin-Dienste: [Musik-Bot-Limit](music.md#musik-bot-limit).
