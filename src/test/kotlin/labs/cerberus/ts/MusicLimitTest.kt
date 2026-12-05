@@ -36,7 +36,7 @@ class MusicLimitTest {
         override fun connect(host: String, port: Int, identity: String, nickname: String, password: String?) = Voice().also { voices += it }
     }
     @Test fun `lowering keeps existing and disconnected allocations and raising permits external bots immediately`() {
-        MusicService(directory, MusicConfig(maxBots = 2), provider).use { music ->
+        MusicService(directory, MusicConfig(maxBots = 2), provider, directory.resolve("settings.json")).use { music ->
             assertEquals(2, music.limits().maxBots)
             music.create("local", "localhost", 9987, 1)
             music.create("remote", "ts.example.org", 9999, 0)
@@ -54,15 +54,22 @@ class MusicLimitTest {
             music.create("new", "elsewhere", 9987, 0)
             assertEquals(2, music.limits().allocatedBots)
         }
-        MusicService(directory, MusicConfig(maxBots = 1), provider).use {
+        MusicService(directory, MusicConfig(maxBots = 1), provider, directory.resolve("settings.json")).use {
             assertEquals(MusicLimits(3, 0), it.limits()) // Saved override wins over the startup default.
         }
-        MusicService(directory.resolve("private-plugin"), MusicConfig(maxBots = 2), provider).use {
-            assertEquals(2, it.limits().maxBots) // Private quiz/plugin services have independent limits.
+        // Guess the Year shares the media directory but constructs a private one-bot service.
+        MusicService(directory, MusicConfig(maxBots = 1), provider).use {
+            assertEquals(1, it.limits().maxBots)
+            it.create("quiz", "localhost", 9987, 0)
+            assertFailsWith<MusicBotLimitException> { it.create("extra", "localhost", 9987, 0) }
+            it.setMaxBots(2) // Private runtime changes do not overwrite the framework's saved setting.
+        }
+        MusicService(directory, MusicConfig(maxBots = 1), provider, directory.resolve("settings.json")).use {
+            assertEquals(3, it.limits().maxBots)
         }
     }
     @Test fun `invalid values and failed persistence leave the live limit intact`() {
-        MusicService(directory, MusicConfig(maxBots = 6), provider).use { music ->
+        MusicService(directory, MusicConfig(maxBots = 6), provider, directory.resolve("settings.json")).use { music ->
             for (value in listOf(0, -1, 33, Int.MAX_VALUE)) assertFailsWith<IllegalArgumentException> { music.setMaxBots(value) }
             assertFalse(Files.exists(directory.resolve("settings.json")))
             Files.createDirectories(directory.resolve("settings.json")) // Cannot atomically replace a directory with a file.
@@ -72,7 +79,7 @@ class MusicLimitTest {
         }
     }
     @Test fun `competing creates cannot exceed the updated limit`() {
-        MusicService(directory, MusicConfig(maxBots = 6), provider).use { music ->
+        MusicService(directory, MusicConfig(maxBots = 6), provider, directory.resolve("settings.json")).use { music ->
             music.setMaxBots(2)
             Executors.newVirtualThreadPerTaskExecutor().use { workers ->
                 val start = CountDownLatch(1)
@@ -88,7 +95,7 @@ class MusicLimitTest {
     }
     @Test fun `settings HTTP validates strict integers and respects read and music plugin token scopes`() {
         val tokens = TokenService(directory.resolve("tokens.json"))
-        MusicService(directory.resolve("music"), MusicConfig(maxBots = 6), provider).use { music ->
+        MusicService(directory.resolve("music"), MusicConfig(maxBots = 6), provider, directory.resolve("music/settings.json")).use { music ->
             RestService(tokens).use { rest ->
                 WebMusicApi(music, rest).use {
                     rest.start(InetSocketAddress("127.0.0.1", 0))
@@ -119,6 +126,6 @@ class MusicLimitTest {
                 }
             }
         }
-        MusicService(directory.resolve("music"), MusicConfig(maxBots = 4), provider).use { assertEquals(8, it.limits().maxBots) }
+        MusicService(directory.resolve("music"), MusicConfig(maxBots = 4), provider, directory.resolve("music/settings.json")).use { assertEquals(8, it.limits().maxBots) }
     }
 }

@@ -93,7 +93,7 @@ class MusicPersistenceTest {
                     override fun close() { isConnected = false }
                 }
             }
-        })
+        }, directory.resolve("music/settings.json"))
         val rest = RestService(tokenRegistry)
         val web = WebInterfaceService(rest, emptyMap())
         val services = Services().apply {

@@ -1,6 +1,6 @@
 {
   "mode": "fixture",
-  "date": "2026-12-05T22:32:00.918Z",
+  "date": "2026-12-05T22:36:03.992Z",
   "checks": [
     {
       "name": "Current startup limit is shown and invalid or unchanged input cannot be saved",

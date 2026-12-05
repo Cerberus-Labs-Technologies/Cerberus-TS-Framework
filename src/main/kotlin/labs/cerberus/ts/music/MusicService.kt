@@ -17,11 +17,15 @@ class MusicService(private val directory: Path, private val config: MusicConfig 
     private val provider: VoiceProvider = Ts3jVoiceProvider()) : AutoCloseable {
     val video = VideoService(directory, config)
     private val bots = linkedMapOf<String, MusicBot>()
-    private val settings = MusicSettings(directory.resolve("settings.json"), config.maxBots)
+    // Keep the original constructor and private plugin services independent, even when sharing media files.
+    private var settings = MusicSettings(null, config.maxBots)
+    constructor(directory: Path, config: MusicConfig, provider: VoiceProvider, settingsFile: Path) : this(directory, config, provider) {
+        settings = MusicSettings(settingsFile, config.maxBots)
+    }
     private var closed = false
     /** Counts every allocated audio bot, including disconnected clients, until explicitly removed. */
     @Synchronized fun limits() = MusicLimits(settings.maxBots, bots.size)
-    /** Persist before publishing. Lowering the limit never disconnects existing clients. */
+    /** Persist before publishing when a settings file was supplied. Existing clients remain connected. */
     @Synchronized fun setMaxBots(maxBots: Int): MusicLimits {
         check(!closed) { "Music service closed" }
         settings.save(maxBots)
