@@ -229,3 +229,12 @@ code { font-family: var(--font-mono); font-size: .82em; }
 @media (max-width:640px) { .accounts-list { padding:0 20px 20px; }.account-form { grid-template-columns:minmax(0,1fr); }.login-form-section { min-width:0; } }
 .account-panel .panel-heading { flex-wrap:wrap; }
 .account-panel .panel-heading > span { overflow-wrap:anywhere; }
+
+.music-limit-panel { padding: 24px; margin-bottom: 24px; display: grid; gap: 16px; }
+.music-limit-panel h2 { font-size: 1.15rem; font-weight: 600; margin-bottom: 8px; }
+.music-limit-panel p { color: var(--muted-ink); font-size: .875rem; line-height: 1.6; margin-top: 6px; }
+.music-limit-form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.music-limit-form label { font-size: .875rem; }
+.music-limit-form input { width: 100px; }
+@media (max-width: 600px) { .music-limit-panel { padding: 16px; } .music-limit-form label { width: 100%; } }
+.music-limit-panel summary { font-size: .875rem; cursor: pointer; margin-top: 8px; color: var(--muted-ink); }

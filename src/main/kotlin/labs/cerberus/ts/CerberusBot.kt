@@ -30,7 +30,7 @@ class CerberusBot @JvmOverloads constructor(val config: BotConfig,
     val webAccounts = if (config.webEnabled) labs.cerberus.ts.web.WebAccounts(config.dataDirectory.resolve("web/accounts.json")) else null
     val tokens = TokenService(config.dataDirectory.resolve("tokens.json"))
     val commands = CommandService(server, permissions, config.commandPrefix, localization)
-    val music = MusicService(config.dataDirectory.resolve("music"), config.music, voiceProvider)
+    val music = MusicService(config.dataDirectory.resolve("music"), config.music, voiceProvider, config.dataDirectory.resolve("music/settings.json"))
     val mailTransports = MailTransports()
     val notifications = NotificationService(server, profiles, mailTransports)
     private val tasks = TaskService()

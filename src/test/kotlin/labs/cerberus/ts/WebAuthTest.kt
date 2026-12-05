@@ -31,6 +31,8 @@ class WebAuthTest {
         val client = HttpClient.newHttpClient()
         init {
             rest.route("GET", "/api/web/status") { RestResponse(body = mapOf("ok" to true)) }
+            rest.route("PUT", "/api/web/music/settings") { RestResponse(body = mapOf("maxBots" to 6)) }
+            rest.route("GET", "/api/web/music/settings") { RestResponse(body = mapOf("maxBots" to 6)) }
             rest.route("POST", "/api/web/plugins/upload") { RestResponse(body = mapOf("ok" to true)) }
             rest.route("POST", "/api/plugins/music/bots/radio/actions") { request -> RestResponse(body = mapOf("owner" to (request.headers["authorization"]?.singleOrNull() != null))) }
             rest.route("GET", "/api/plugins/other/status") { RestResponse(body = mapOf("ok" to true)) }
@@ -138,6 +140,8 @@ class WebAuthTest {
     @Test fun `cookie writes require csrf and same origin while bearer scope behavior stays compatible`() {
         Fixture().use { f ->
             val login = f.setup()
+            assertEquals(403, f.request("PUT", "/api/web/music/settings", mapOf("maxBots" to 8), login, csrf = false).statusCode())
+            assertEquals(200, f.request("PUT", "/api/web/music/settings", mapOf("maxBots" to 8), login).statusCode())
             val path = "/api/plugins/music/bots/radio/actions"
             assertEquals(403, f.request("POST", path, emptyMap<String,String>(), login, csrf = false).statusCode())
             assertEquals(403, f.request("POST", path, emptyMap<String,String>(), login, mapOf("Origin" to "https://evil.example")).statusCode())
@@ -160,12 +164,16 @@ class WebAuthTest {
             fun update(role: String, status: String = "ACTIVE") = f.request("PUT", "/api/auth/users/${member.id}", mapOf("role" to role, "status" to status), owner)
             assertEquals(200, update("VIEWER").statusCode())
             val viewer = f.signIn("Member").first
+            assertEquals(200, f.request("GET", "/api/web/music/settings", login = viewer).statusCode())
+            assertEquals(403, f.request("PUT", "/api/web/music/settings", mapOf("maxBots" to 8), viewer).statusCode())
             assertEquals(200, f.request("GET", "/api/plugins/other/status", login = viewer).statusCode())
             assertEquals(403, f.request("GET", "/api/auth/users", login = viewer).statusCode())
             assertEquals(403, f.request("POST", "/api/plugins/music/bots/radio/actions", emptyMap<String,String>(), viewer).statusCode())
             assertEquals(200, update("MUSIC").statusCode())
             assertEquals(401, f.request("GET", "/api/web/status", login = viewer).statusCode())
             val music = f.signIn("Member").first
+            assertEquals(200, f.request("GET", "/api/web/music/settings", login = music).statusCode())
+            assertEquals(403, f.request("PUT", "/api/web/music/settings", mapOf("maxBots" to 8), music).statusCode())
             assertEquals(200, f.request("POST", "/api/plugins/music/bots/radio/actions", emptyMap<String,String>(), music).statusCode())
             assertEquals(403, f.request("POST", "/api/plugins/other/action", emptyMap<String,String>(), music).statusCode())
             assertEquals(403, f.request("POST", "/api/web/plugins/upload", emptyMap<String,String>(), music).statusCode())

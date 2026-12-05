@@ -1,0 +1,39 @@
+{
+  "mode": "fixture",
+  "date": "2026-12-05T22:36:03.992Z",
+  "checks": [
+    {
+      "name": "Current startup limit is shown and invalid or unchanged input cannot be saved",
+      "passed": true
+    },
+    {
+      "name": "Polling preserves the draft and keyboard focus",
+      "passed": true
+    },
+    {
+      "name": "Save persists immediately with cookie CSRF and survives a page reload",
+      "passed": true
+    },
+    {
+      "name": "Lowering preserves permanent local and external bots and blocks new connections",
+      "passed": true
+    },
+    {
+      "name": "A failed disk write preserves the active limit and input; retry succeeds",
+      "passed": true
+    },
+    {
+      "name": "Desktop and mobile views fit in light and dark modes",
+      "passed": true
+    },
+    {
+      "name": "MUSIC and VIEWER accounts see the limit but cannot change it",
+      "passed": true
+    },
+    {
+      "name": "Leaving the page stops settings polling",
+      "passed": true
+    }
+  ],
+  "errors": []
+}
