@@ -210,3 +210,12 @@ Leseanfragen werden einzeln gedrosselt. Bei TS 524 wartet der Client und verlang
 Die Client-API berücksichtigt asynchrone Protokollbenachrichtigungen und leere Wire-Felder. Nicht lesbare Informationen und nicht auflösbare Permission-Namen stehen unter `warnings`; numerische Permission-IDs dürfen beim Kopieren nicht ungeprüft auf einen anderen Server angewandt werden. Server-/Channelpasswörter werden nicht in der Struktur zurückgegeben. Andere Voice-Provider können die optionale Methode unterstützen oder `UnsupportedOperationException` werfen.
 
 Das [Server-Copy-Plugin](https://github.com/Cerberus-Labs-Technologies/Cerberus-TS-Framework-Plugin-Server-Copy) speichert Vorlagen und überträgt sie mit Vorschau in einen neuen Zielbereich. Es benötigt einen Framework-Build mit dieser API.
+
+
+## Sprechernamen in Voice-Plugins
+
+`VoiceConnection.supportsSpeakerNames` meldet die optionale Unterstützung für `participantNames()` und `setNickname(nickname)`. Der TS3J-Provider liefert eine unveränderliche Momentaufnahme der für diesen normalen Client sichtbaren Client-IDs und Nicknames. Beitritte, Umbenennungen und Austritte aktualisieren den begrenzten Cache; fehlende Sichtbarkeit liefert keinen Namen. Die Liste enthält keine Query-Daten, Passwörter oder Identitätsschlüssel.
+
+`setNickname` ändert ausschließlich den eigenen Voice-Client per `clientupdate`; 3–30 Unicode-Codepoints ohne Steuerzeichen sind erlaubt. Der Aufruf kann bis zur Serverantwort blockieren und gehört auf einen separaten Worker. Plugins müssen Änderungen zusammenfassen, Server-Flood-Limits beachten und Namensfehler unabhängig vom Audiotransport behandeln. Andere Voice-Provider bleiben durch Standardimplementierungen kompatibel und melden die Unterstützung standardmäßig als `false`.
+
+Die Discord-Bridge nutzt diese API, um den Discord-Sprecher im TS-Botnamen und den TS-Sprecher im Discord-Botnamen zu zeigen. Audio bleibt je Seite eine einzelne Botverbindung; die API erzeugt keine virtuellen Teilnehmer.

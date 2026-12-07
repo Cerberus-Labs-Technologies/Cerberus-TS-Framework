@@ -16,6 +16,10 @@ interface VoiceConnection : AutoCloseable {
     fun clearAudio()
     val bufferedPackets: Int
     val supportsPresentation: Boolean get() = false
+    /** Optional own-nickname updates and names visible to this ordinary voice client. */
+    val supportsSpeakerNames: Boolean get() = false
+    fun participantNames(): Map<Int, String> = emptyMap()
+    fun setNickname(nickname: String) { throw UnsupportedOperationException("Nickname updates not supported by this voice provider") }
     fun onOpus(listener: (clientId: Int, packet: ByteArray) -> Unit): AutoCloseable
     fun privateMessage(clientId: Int, message: String)
     /** Read the visible server tree and groups through this ordinary client connection. */

@@ -71,6 +71,12 @@ internal class Ts3jVoiceConnection(private val client: LocalTeamspeakClientSocke
     @Volatile override var paused = false
     override val bufferedPackets get() = audio.size
     override val supportsPresentation = true
+    override val supportsSpeakerNames = true
+    override fun participantNames() = inspection.participantNames()
+    override fun setNickname(nickname: String) {
+        require(nickname.codePointCount(0, nickname.length) in 3..30 && nickname.none(Char::isISOControl))
+        command("clientupdate", "client_nickname" to nickname)
+    }
 
     init {
         client.addListener(object : TS3Listener {
