@@ -15,6 +15,8 @@ internal class ClientStructureReader(private val pause: (Long) -> Unit = { Threa
     private class FloodLimit : IllegalStateException("Die Quelle begrenzt Leseanfragen weiterhin. Aufnahme beendet; später erneut versuchen.")
     private val channels = ConcurrentHashMap<Int, Map<String, String>>()
     @Volatile private var server: Map<String, String> = emptyMap()
+    private val participants = linkedMapOf<Int, String>()
+    fun participantNames(): Map<Int, String> = synchronized(participants) { participants.toMap() }
     private val lock = Any()
     private var expected = emptySet<String>()
     private var received = mutableListOf<Map<String, String>>()
@@ -23,6 +25,16 @@ internal class ClientStructureReader(private val pause: (Long) -> Unit = { Threa
         val row = values.mapValues { it.value.orEmpty() }
         if (name == "initserver") server = row.filterKeys { it in setOf("virtualserver_name", "virtualserver_platform", "virtualserver_version", "virtualserver_unique_identifier") }.toMap()
         if (name == "channellist") row["cid"]?.toIntOrNull()?.let { channels[it] = row.toMap() }
+        if (name in setOf("clientlist", "notifycliententerview", "notifyclientupdated", "notifyclientleftview")) {
+            val id = row["clid"]?.toIntOrNull()
+            if (id != null && id > 0) synchronized(participants) {
+                if (name == "notifyclientleftview") participants.remove(id)
+                else row["client_nickname"]?.takeIf { it.isNotBlank() && it.length <= 128 }?.let {
+                    participants[id] = it
+                    while (participants.size > 4096) participants.remove(participants.keys.first())
+                }
+            }
+        }
         synchronized(lock) { if (name in expected) received.add(row.toMap()) }
     }
     @Synchronized fun capture(execute: (String, Map<String, String>) -> List<Map<String, String>>): VoiceServerStructure {

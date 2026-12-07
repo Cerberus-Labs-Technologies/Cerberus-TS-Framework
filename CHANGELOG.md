@@ -2,6 +2,8 @@
 
 ## 2.0.0-SNAPSHOT
 
+- Optionale Voice-Sprecher-API: sichtbare Client-Nicknames als begrenzte Momentaufnahme und ausschließlich eigenen Voice-Nickname ändern. Grundlage für die Sprecheranzeige der Discord-Brücke; Audio-Callbacks und fremde Bots bleiben unabhängig.
+
 - Musik-Bot-Limit im Webinterface für Administratoren ändern (1–32): sofortige Anwendung, atomare Speicherung und Anzeige belegter Plätze. Senken trennt keine vorhandenen Bots; permanente und externe Bots teilen das Limit, private Plugin-Musikdienste bleiben unabhängig.
 
 - Voice-Identitäten vor dem Beitritt auf mindestens Sicherheitsstufe 20 aufwerten und atomar speichern; Schlüssel, UID und bestehende Rechte bleiben erhalten. Bekannte Server-Ablehnungen als feste Fehlercodes statt pauschalem Verbindungs-Timeout melden.
