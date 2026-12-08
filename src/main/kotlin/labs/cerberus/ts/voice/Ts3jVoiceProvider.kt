@@ -18,6 +18,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /** TS3J's pinned revision includes the TeamSpeak 5/6 license handshake. Identity is a local INI path. */
 class Ts3jVoiceProvider internal constructor(
@@ -60,6 +61,10 @@ class Ts3jVoiceProvider internal constructor(
 }
 
 internal class Ts3jVoiceConnection(private val client: LocalTeamspeakClientSocket, private val inspection: ClientStructureReader = ClientStructureReader()) : VoiceConnection {
+    private val connectionId = connectionIds.incrementAndGet()
+    private val diagnostics = VoiceTransportDiagnostics { message, error ->
+        System.getLogger(javaClass.name).log(System.Logger.Level.WARNING, message, error)
+    }
     @Volatile internal var loginFailure: VoiceLoginRejection? = null; private set
     private val closed = AtomicBoolean()
     private val audio = ArrayBlockingQueue<ByteArray>(20)
@@ -70,6 +75,8 @@ internal class Ts3jVoiceConnection(private val client: LocalTeamspeakClientSocke
     override val clientId get() = client.clientId
     @Volatile override var paused = false
     override val bufferedPackets get() = audio.size
+    // TS3J cannot fragment VOICE: 500 - 13-byte client header - 3-byte voice header - 1-byte session flag.
+    override val maxOpusPacketSize = 483
     override val supportsPresentation = true
     override val supportsSpeakerNames = true
     override fun participantNames() = inspection.participantNames()
@@ -94,8 +101,9 @@ internal class Ts3jVoiceConnection(private val client: LocalTeamspeakClientSocke
         })
         client.setExceptionHandler { error ->
             voiceLoginRejection(error)?.let { loginFailure = it }
-            if (!closed.get()) System.getLogger(javaClass.name).log(System.Logger.Level.WARNING,
-                "Voice transport failed: ${loginFailure?.message ?: error.javaClass.simpleName}")
+            if (!closed.get()) diagnostics.report(error,
+                "connection=$connectionId clientId=${client.clientId} state=${client.state} bufferedPackets=${audio.size} paused=$paused" +
+                    (loginFailure?.let { " login=${it.message}" } ?: ""))
         }
         client.setVoiceHandler { packet ->
             if (packet.codecType == CodecType.OPUS_MUSIC || packet.codecType == CodecType.OPUS_VOICE)
@@ -116,7 +124,7 @@ internal class Ts3jVoiceConnection(private val client: LocalTeamspeakClientSocke
         catch (e: CommandException) { if (e.errorId != 0x0302) throw e } // Already in the requested channel.
     }
     override fun sendOpus(packet: ByteArray) {
-        require(packet.size in 1..1275) { "Invalid Opus frame size" }
+        require(packet.size in 1..maxOpusPacketSize) { "Invalid Opus frame size: ${packet.size} bytes; maximum $maxOpusPacketSize" }
         val copy = packet.copyOf()
         while (isConnected) if (audio.offer(copy, 100, TimeUnit.MILLISECONDS)) return
         error("Voice bot disconnected")
@@ -170,5 +178,8 @@ internal class Ts3jVoiceConnection(private val client: LocalTeamspeakClientSocke
         client.microphone = null
         try { if (client.isConnected) client.disconnect("Cerberus Music stopped") }
         finally { runCatching { client.close() } }
+    }
+    private companion object {
+        val connectionIds = AtomicLong()
     }
 }

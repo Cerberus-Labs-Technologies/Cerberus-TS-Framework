@@ -13,6 +13,8 @@ interface VoiceConnection : AutoCloseable {
     fun move(channelId: Int, password: String? = null)
     /** One 20 ms stereo Opus frame at 48 kHz. Applies backpressure when the bounded buffer fills. */
     fun sendOpus(packet: ByteArray)
+    /** Maximum encoded payload for this transport. Pass to the encoder; never truncate Opus. */
+    val maxOpusPacketSize: Int get() = 1275
     fun clearAudio()
     val bufferedPackets: Int
     val supportsPresentation: Boolean get() = false

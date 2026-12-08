@@ -4,6 +4,19 @@ Cerberus TS stellt mit `MusicService` mehrere unabhängige Voice-Clients bereit.
 Das optionale Paper-artige Plugin `examples/music-plugin` steuert diese über `!music`, `!musik` oder seine Seite im Webinterface.
 Die Kotlin-Implementierung verwendet TS3J für UDP/Handshake, FFmpeg für das Decoding
 und Concentus für 48-kHz-Stereo-Opus in 20-ms-Paketen. Es wird keine Soundkarte benötigt.
+Der Encoder übernimmt `VoiceConnection.maxOpusPacketSize`: bei TS3J 483 Byte Opus,
+weil dessen nicht fragmentierbare Voice-Datagramme mit 13 Byte Client-Header,
+3 Byte Voice-Header und optional 1 Byte Startkennzeichen höchstens 500 Byte groß sein dürfen.
+Opus passt die variable Bitrate an dieses Budget an; kodierte Pakete werden niemals abgeschnitten.
+Eigene Voice-Plugins sollten dieses Limit ebenfalls als maximale Encoder-Ausgabe verwenden.
+`sendOpus` lehnt zu große Pakete synchron ab, bevor sie die Sendewarteschlange erreichen.
+
+Transportwarnungen nennen eine lokale Verbindungsnummer, TeamSpeak-Client-ID, Zustand,
+Pufferfüllung und Pause-Status. Stacktraces behalten Exception-Typen und Aufrufstellen,
+verwerfen aber freie Exception-Nachrichten einschließlich Causes und unterdrückter Exceptions.
+Nur das exakt bekannte TS3J-Format für übergroße Voice-Pakete liefert zusätzlich Pakettyp und Byteanzahl.
+Gleiche Fehler werden pro Verbindung höchstens alle 30 Sekunden mit einem Zähler ausgelassener Meldungen protokolliert.
+
 
 ## Installation
 
