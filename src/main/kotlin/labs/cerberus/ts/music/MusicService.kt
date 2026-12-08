@@ -64,7 +64,8 @@ class MusicService(private val directory: Path, private val config: MusicConfig 
     }
 }
 
-internal class PcmOpusEncoder {
+internal class PcmOpusEncoder(private val maxPacketSize: Int = 1275) {
+    init { require(maxPacketSize in 1..1275) }
     private val encoder = OpusEncoder(48000, 2, OpusApplication.OPUS_APPLICATION_AUDIO).apply { bitrate = 128000; complexity = 5 }
     fun encode(frame: ByteArray, volume: Int): ByteArray {
         require(frame.size == 3840 && volume in 0..100)
@@ -72,7 +73,8 @@ internal class PcmOpusEncoder {
             val sample = ((frame[index * 2].toInt() and 255) or (frame[index * 2 + 1].toInt() shl 8)).toShort().toInt()
             (sample * volume / 100).toShort()
         }
-        val output = ByteArray(1275)
+        // Let Opus adapt its rate to the datagram budget; truncating encoded bytes corrupts the packet.
+        val output = ByteArray(maxPacketSize)
         return output.copyOf(encoder.encode(pcm, 0, 960, output, 0, output.size))
     }
 }
@@ -135,7 +137,7 @@ class MusicBot internal constructor(val id: String, private val voice: VoiceConn
                     job.own(source.onMetadata { info -> synchronized(lock) {
                         if (active === job && !job.isCancelled) { metadata = source.metadata ?: info; present() }
                     } })
-                    val encoder = PcmOpusEncoder()
+                    val encoder = PcmOpusEncoder(voice.maxOpusPacketSize)
                     while (!job.isCancelled && voice.isConnected) {
                         val frame = source.readFrame() ?: break
                         if (!job.isCancelled) {

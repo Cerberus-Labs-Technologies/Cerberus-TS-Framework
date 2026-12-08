@@ -2,6 +2,8 @@
 
 ## 2.0.0-SNAPSHOT
 
+- Musikencoder berücksichtigt das Voice-Datagrammlimit: TS3J erlaubt maximal 483 Byte Opus einschließlich Platz für Header und Startkennzeichen. Zu große Pakete scheitern vor der Warteschlange. Transportwarnungen enthalten Verbindungskennung, Zustand und bereinigte Stacktraces; identische Fehler werden auf eine Meldung je 30 Sekunden begrenzt.
+
 - Optionale Voice-Sprecher-API: sichtbare Client-Nicknames als begrenzte Momentaufnahme und ausschließlich eigenen Voice-Nickname ändern. Grundlage für die Sprecheranzeige der Discord-Brücke; Audio-Callbacks und fremde Bots bleiben unabhängig.
 
 - Musik-Bot-Limit im Webinterface für Administratoren ändern (1–32): sofortige Anwendung, atomare Speicherung und Anzeige belegter Plätze. Senken trennt keine vorhandenen Bots; permanente und externe Bots teilen das Limit, private Plugin-Musikdienste bleiben unabhängig.
