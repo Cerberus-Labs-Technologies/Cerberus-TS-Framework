@@ -2,8 +2,9 @@
 services:
   jenkins-agent:
     build:
-      context: .
+      context: ./infra/jenkins-agent
       dockerfile: Dockerfile
+
 
     restart: unless-stopped
     init: true
