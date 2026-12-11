@@ -36,7 +36,7 @@ class WelcomePlugin : JavaPlugin(), Listener {
 
     @EventHandler
     fun onClientJoin(event: ClientJoinEvent) {
-        if (!event.client.isQueryClient) server.teamSpeak.privateMessage(event.clientId, "hallo ${event.client.nickname}")
+        if (!event.client.isQueryClient) server.teamSpeak.privateMessage(event.clientId, "${this.greeting} ${event.client.nickname}")
     }
 
     @EventHandler
