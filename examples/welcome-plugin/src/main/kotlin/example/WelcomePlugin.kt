@@ -8,9 +8,15 @@ import labs.cerberus.ts.event.ClientJoinEvent
 import labs.cerberus.ts.service.RestResponse
 
 class WelcomePlugin : JavaPlugin(), Listener {
+
+    lateinit var greeting: String
+
     override fun onEnable() {
         saveDefaultConfig()
         server.pluginManager.registerEvents(this, this)
+
+        greeting = this.config.getString("greeting") ?: "Hallo, "
+
         getCommand("hello")!!.setExecutor { sender, _, _, args ->
             sender.sendMessage("${config.getString("greeting", "Hallo")} ${args.firstOrNull() ?: "Welt"}!")
             true
@@ -52,6 +58,7 @@ class WelcomeSettingsController(private val plugin: WelcomePlugin) {
         val path = plugin.dataFolder.toPath().resolve("config.yml")
         val updated = labs.cerberus.ts.configuration.YamlConfiguration.loadConfiguration(path)
         updated.set("greeting", settings.greeting); updated.save(path); plugin.reloadConfig()
+        plugin.greeting = settings.greeting
         return read()
     }
 }
