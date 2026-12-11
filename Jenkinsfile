@@ -136,6 +136,8 @@ pipeline {
                     sh '''
                         set +x
                         set -eu
+
+                        export BUILDX_CONFIG="$HOME/.docker/buildx"
                         export DOCKER_CONFIG="$(mktemp -d)"
                         chmod 700 "$DOCKER_CONFIG"
                         trap 'docker logout "$REGISTRY" >/dev/null 2>&1 || true; rm -rf "$DOCKER_CONFIG"' EXIT
