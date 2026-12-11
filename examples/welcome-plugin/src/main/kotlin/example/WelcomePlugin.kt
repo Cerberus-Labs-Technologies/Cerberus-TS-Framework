@@ -13,9 +13,10 @@ class WelcomePlugin : JavaPlugin(), Listener {
 
     override fun onEnable() {
         saveDefaultConfig()
-        server.pluginManager.registerEvents(this, this)
 
         greeting = this.config.getString("greeting") ?: "Hallo, "
+
+        server.pluginManager.registerEvents(this, this)
 
         getCommand("hello")!!.setExecutor { sender, _, _, args ->
             sender.sendMessage("${config.getString("greeting", "Hallo")} ${args.firstOrNull() ?: "Welt"}!")

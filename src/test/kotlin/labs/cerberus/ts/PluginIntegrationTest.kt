@@ -59,8 +59,8 @@ class PluginIntegrationTest {
             manager.enable(); manager.enable()
             assertEquals("welcome", manager.descriptors().single().id)
             assertEquals(listOf(
-                mapOf("targetmode" to "1", "target" to "11", "msg" to "hallo Kotlin Welt"),
-                mapOf("targetmode" to "1", "target" to "12", "msg" to "hallo Änne | Test")),
+                mapOf("targetmode" to "1", "target" to "11", "msg" to "Hallo Kotlin Welt"),
+                mapOf("targetmode" to "1", "target" to "12", "msg" to "Hallo Änne | Test")),
                 sentMessages.map { it.parameters })
             val replies = mutableListOf<String>()
             commands.console("hello \"Kotlin Welt\"", replies::add)
