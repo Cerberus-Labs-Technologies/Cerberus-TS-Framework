@@ -13,7 +13,6 @@ class WelcomePlugin : JavaPlugin(), Listener {
 
     override fun onEnable() {
         saveDefaultConfig()
-
         server.pluginManager.registerEvents(this, this)
 
         greeting = this.config.getString("greeting") ?: "Hallo, "
