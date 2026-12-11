@@ -21,8 +21,19 @@ pipeline {
                 script {
                     env.GIT_SHA = sh(script: 'git rev-parse HEAD', returnStdout: true).trim()
                     env.IMAGE_TAG = "sha-${env.GIT_SHA}"
+
+                    // Bei einem klassischen Pipeline-Job ist BRANCH_NAME oft nicht gesetzt.
+                    // Deshalb prüfen wir den ausgecheckten Commit gegen origin/main.
+                    env.IS_MAIN = (
+                        !env.CHANGE_ID &&
+                        sh(
+                            script: 'git rev-parse --verify refs/remotes/origin/main >/dev/null 2>&1 && test "$(git rev-parse HEAD)" = "$(git rev-parse refs/remotes/origin/main)"',
+                            returnStatus: true
+                        ) == 0
+                    ).toString()
+
                     echo "Building commit: ${env.GIT_SHA}"
-                    echo "Branch: ${env.BRANCH_NAME ?: env.GIT_BRANCH ?: 'unknown'}"
+                    echo "Main-Branch-Commit: ${env.IS_MAIN}"
                 }
             }
         }
@@ -91,9 +102,7 @@ pipeline {
 
         stage('Publish Maven to Nexus') {
             when {
-                expression {
-                    env.BRANCH_NAME == 'main' || env.GIT_BRANCH == 'origin/main'
-                }
+                expression { env.IS_MAIN == 'true' }
             }
             steps {
                 withCredentials([
@@ -114,9 +123,7 @@ pipeline {
 
         stage('Publish Docker to Nexus') {
             when {
-                expression {
-                    env.BRANCH_NAME == 'main' || env.GIT_BRANCH == 'origin/main'
-                }
+                expression { env.IS_MAIN == 'true' }
             }
             steps {
                 withCredentials([
