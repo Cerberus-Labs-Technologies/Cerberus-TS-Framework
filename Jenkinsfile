@@ -8,6 +8,12 @@ pipeline {
         skipDefaultCheckout(true)
     }
 
+
+
+    triggers {
+        githubPush()
+    }
+
     environment {
         REGISTRY = 'registry.cerberus-labs.tech'
         IMAGE_NAME = 'cerberus/cerberus-ts-framework'
