@@ -13,9 +13,10 @@ class WelcomePlugin : JavaPlugin(), Listener {
 
     override fun onEnable() {
         saveDefaultConfig()
-        server.pluginManager.registerEvents(this, this)
 
         greeting = this.config.getString("greeting") ?: "Hallo, "
+
+        server.pluginManager.registerEvents(this, this)
 
         getCommand("hello")!!.setExecutor { sender, _, _, args ->
             sender.sendMessage("${config.getString("greeting", "Hallo")} ${args.firstOrNull() ?: "Welt"}!")
@@ -29,7 +30,7 @@ class WelcomePlugin : JavaPlugin(), Listener {
         }
         val clients = server.teamSpeak.clients(refresh = true).filterNot { it.isQueryClient }
         clients.forEach { client ->
-            server.teamSpeak.privateMessage(client.id, "hallo ${client.nickname}")
+            server.teamSpeak.privateMessage(client.id, "${this.greeting} ${client.nickname}")
         }
         logger.info("${clients.size} verbundene Benutzer begrüßt.")
     }
