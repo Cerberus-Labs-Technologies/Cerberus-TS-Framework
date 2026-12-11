@@ -35,20 +35,20 @@ services:
     environment:
       DOCKER_TLS_CERTDIR: ""
 
-    command:
-      - dockerd
-      - --host=tcp://0.0.0.0:2375
-      - --tls=false
-
     volumes:
       - docker-build-data:/var/lib/docker
 
     healthcheck:
-      test: ["CMD", "docker", "info"]
+      test:
+        - CMD
+        - docker
+        - --host=tcp://127.0.0.1:2375
+        - info
       interval: 10s
       timeout: 5s
       retries: 12
-      start_period: 30s
+      start_period: 60s
+
 
 volumes:
   jenkins-agent-data:
