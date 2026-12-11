@@ -1,55 +1,98 @@
 
 services:
+  # ==========================================
+  # Jenkins Build Agent
+  # ==========================================
   jenkins-agent:
     build:
       context: ./infra/jenkins-agent
       dockerfile: Dockerfile
 
-
     restart: unless-stopped
     init: true
 
     environment:
+      # Jenkins Controller
       JENKINS_URL: "https://jenkins.cerberus-labs.tech/"
       JENKINS_AGENT_NAME: "cerberus-builder-01"
       JENKINS_SECRET: "${JENKINS_AGENT_SECRET}"
       JENKINS_WEB_SOCKET: "true"
       JENKINS_AGENT_WORKDIR: "/home/jenkins/agent"
 
-      DOCKER_HOST: "tcp://docker-engine:2375"
-      DOCKER_TLS_CERTDIR: ""
+      # Docker über Unix-Socket
+      DOCKER_HOST: "unix:///docker-socket/docker.sock"
+
+    # Gruppe 0 darf auf den Socket zugreifen.
+    # Der Agent selbst bleibt Benutzer jenkins.
+    group_add:
+      - "0"
 
     volumes:
+      # Persistenter Jenkins Workspace
       - jenkins-agent-data:/home/jenkins/agent
+
+      # Gemeinsamer Socket der separaten Docker-Engine
+      - docker-socket:/docker-socket
 
     depends_on:
       docker-engine:
         condition: service_healthy
 
+    networks:
+      - agent-build
+
+
+  # ==========================================
+  # Separate Docker-in-Docker Engine
+  # ==========================================
   docker-engine:
     image: docker:27-dind
+
     restart: unless-stopped
 
+    # Für diese Docker-in-Docker-Variante erforderlich
     privileged: true
 
-    environment:
-      DOCKER_TLS_CERTDIR: ""
+    # Nur Unix-Socket, kein TCP-Port 2375
+    command:
+      - dockerd
+      - --host=unix:///docker-socket/docker.sock
+      - --group=root
 
     volumes:
+      # Socket für Jenkins
+      - docker-socket:/docker-socket
+
+      # Persistente Docker-Images und Build-Cache
       - docker-build-data:/var/lib/docker
 
     healthcheck:
       test:
-        - CMD
-        - docker
-        - --host=tcp://127.0.0.1:2375
-        - info
+        - CMD-SHELL
+        - >-
+          docker --host unix:///docker-socket/docker.sock
+          info >/dev/null 2>&1
       interval: 10s
       timeout: 5s
       retries: 12
       start_period: 60s
 
+    networks:
+      - agent-build
 
+
+# ==========================================
+# Volumes
+# ==========================================
 volumes:
   jenkins-agent-data:
   docker-build-data:
+  docker-socket:
+
+
+# ==========================================
+# Internes Netzwerk
+# ==========================================
+networks:
+  agent-build:
+    driver: bridge
