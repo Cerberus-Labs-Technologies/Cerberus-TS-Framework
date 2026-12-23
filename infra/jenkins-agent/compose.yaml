@@ -63,6 +63,10 @@ services:
       # Socket für Jenkins
       - docker-socket:/docker-socket
 
+      # Workspace des Agents unter demselben Pfad: Builds in Containern
+      # (agent { docker { ... } }) mounten ihn von dieser Engine aus.
+      - jenkins-agent-data:/home/jenkins/agent
+
       # Persistente Docker-Images und Build-Cache
       - docker-build-data:/var/lib/docker
 
