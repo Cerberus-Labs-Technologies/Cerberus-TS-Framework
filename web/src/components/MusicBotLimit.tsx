@@ -114,7 +114,7 @@ export function MusicBotLimit({
         <h2 id="music-limit-title">Musik-Bot-Limit</h2>
         <p>
           {limits
-            ? `Aktuelles Limit: ${limits.maxBots} · Belegte Plätze: ${limits.allocatedBots}`
+            ? `Aktuelles Limit: ${limits.maxBots}. Belegte Plätze: ${limits.allocatedBots}.`
             : "Limit wird geladen …"}
         </p>
         <p id="music-limit-help">

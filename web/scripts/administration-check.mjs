@@ -51,12 +51,11 @@ async function api(endpoint, body, method = body ? "POST" : "GET") {
 }
 async function login(token = metadata.admin) {
   await page.locator(".auth-legacy > summary").waitFor();
-  if (await page.locator(".auth-legacy:not([open]) > summary").isVisible()) await page.locator(".auth-legacy > summary").click();
+  if (await page.locator(".auth-legacy:not([open]) > summary").isVisible())
+    await page.locator(".auth-legacy > summary").click();
   await page.getByLabel("Zugriffstoken", { exact: true }).fill(token);
   await page.getByRole("button", { name: "Mit Token anmelden" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Dein Server im Überblick",
-  );
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Übersicht");
 }
 async function navigate(name) {
   const toggle = page.getByRole("button", {
@@ -94,6 +93,13 @@ async function group(name) {
   await page.locator(".admin-list-item").filter({ hasText: name }).click();
   await expect(page.getByLabel("Gruppenname", { exact: true })).toHaveValue(
     name,
+  );
+}
+async function section(name) {
+  await page.getByRole("tab", { name, exact: true }).click();
+  await expect(page.getByRole("tab", { name, exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
   );
 }
 let channelId, serverGroupId, channelGroupId;
@@ -195,7 +201,21 @@ try {
       );
     },
   );
+  await check("drafts survive switching editor sections", async () => {
+    const topic = page.getByLabel("Thema", { exact: true });
+    await topic.fill("Entwurf bleibt erhalten");
+    await page.getByRole("tab", { name: "Allgemein", exact: true }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(
+      page.getByRole("button", { name: "Channel verschieben", exact: true }),
+    ).toBeVisible();
+    await expect(topic).toBeHidden();
+    await section("Rechte");
+    await section("Allgemein");
+    await expect(topic).toHaveValue("Entwurf bleibt erhalten");
+  });
   await check("move a channel and update channel permissions", async () => {
+    await section("Position");
     await page
       .getByLabel("Übergeordneter Channel", { exact: true })
       .selectOption("3");
@@ -204,6 +224,7 @@ try {
       page.getByLabel("Übergeordneter Channel", { exact: true }),
     ).toHaveValue("3");
     assert.equal((await api(`/channels/${channelId}`)).parentId, 3);
+    await section("Rechte");
     await page
       .getByLabel("Recht", { exact: true })
       .fill("i_channel_needed_join_power");
@@ -268,6 +289,7 @@ try {
   await check(
     "edit server group rights with negated and skip and assign offline client",
     async () => {
+      await section("Rechte");
       await page
         .getByRole("button", { name: "Recht 100 bearbeiten", exact: true })
         .click();
@@ -283,6 +305,7 @@ try {
         (await api(`/permissions/server-group/${serverGroupId}`))[0],
         { id: 100, value: 42, negated: true, skip: true },
       );
+      await section("Mitglieder");
       await page.getByLabel("Client-Datenbank-ID", { exact: true }).fill("99");
       await submit(
         "Gruppe zuweisen",
@@ -297,6 +320,7 @@ try {
   await check(
     "group deletion reports existing members and requires explicit force",
     async () => {
+      await section("Allgemein");
       await page
         .locator("summary")
         .filter({ hasText: "Gruppe löschen" })
@@ -349,6 +373,7 @@ try {
       await expect(page.getByLabel("Gruppenname", { exact: true })).toHaveValue(
         "Browser Moderation",
       );
+      await section("Zuweisungen");
       await page.getByLabel("Client-Datenbank-ID", { exact: true }).fill("99");
       await page
         .getByLabel("Channel für Zuweisung", { exact: true })
@@ -379,6 +404,7 @@ try {
         await api(`/groups/channel/${channelGroupId}/members`),
         [],
       );
+      await section("Allgemein");
       await page
         .locator("summary")
         .filter({ hasText: "Gruppe löschen" })
@@ -400,6 +426,7 @@ try {
       await expect(
         page.getByLabel("Gruppenname", { exact: true }),
       ).toBeDisabled();
+      await section("Rechte");
       await expect(
         page.getByRole("button", { name: "Recht speichern", exact: true }),
       ).toBeDisabled();

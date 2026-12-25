@@ -33,15 +33,15 @@ export async function mountVideo(root, api) {
         <div id="video-error" class="music-error" role="alert" hidden></div>
         <p id="video-notice" class="music-notice" role="status" aria-live="polite"></p>
         <section class="panel music-player video-player" aria-labelledby="video-player-heading">
-          <div class="music-player-head"><div><span class="music-eyebrow">VIDEOPLAYER</span><h2 id="video-player-heading">Video abspielen</h2></div><span id="video-phase" class="music-status">Kein Video-Bot gewählt</span></div>
+          <div class="music-player-head"><h2 id="video-player-heading">Video abspielen</h2><span id="video-phase" class="music-status">Kein Video-Bot gewählt</span></div>
           <div class="video-stage" id="video-stage" data-preview="off">
             <video id="video-screen" autoplay playsinline muted aria-label="Live-Vorschau des ausgewählten Video-Bots"></video>
-            <div class="video-stage-empty"><span class="video-screen-symbol" aria-hidden="true">▶</span><strong>Dein Stream. Direkt hier.</strong><p>Öffne die Live-Vorschau zur laufenden Wiedergabe.</p></div>
-            <span class="video-live-badge">LIVE</span>
+            <div class="video-stage-empty"><strong>Vorschau ist aus</strong><p>Läuft ein Video, zeigt die Live-Vorschau hier dasselbe Bild wie im TeamSpeak.</p></div>
+            <span class="video-live-badge">Live</span>
           </div>
           <div class="video-preview-toolbar"><p id="video-preview-state" role="status">Vorschau ausgeschaltet</p><div class="music-actions"><button type="button" id="video-preview-toggle">Live-Vorschau öffnen</button><button type="button" id="video-preview-sound" disabled>Vorschau-Ton einschalten</button><button type="button" id="video-preview-fullscreen" disabled>Vollbild</button></div></div>
           <div class="music-player-body">
-            <span class="music-eyebrow">AKTUELLES VIDEO</span><h3 id="video-title">Video bereitstellen</h3><p id="video-status" class="music-muted"></p>
+            <h3 id="video-title">Video bereitstellen</h3><p id="video-status" class="music-muted"></p>
             <details class="music-source-details"><summary>Quelle anzeigen</summary><p id="video-current" class="music-source"></p></details>
             <p id="video-problem" class="music-error" role="alert" hidden></p>
             <fieldset id="video-controls" disabled><legend class="music-sr">Video-Bot steuern</legend>
@@ -50,7 +50,7 @@ export async function mountVideo(root, api) {
             </fieldset>
           </div>
         </section>
-        <section class="panel music-box music-source-box"><div class="music-section-head"><h2>Was möchtest du abspielen?</h2><span class="music-muted">YouTube · Video-Link · Datei</span></div>
+        <section class="panel music-box music-source-box"><div class="music-section-head"><h2>Was möchtest du abspielen?</h2><span class="music-muted">YouTube, Video-Link oder Datei</span></div>
           <form id="video-source-form" class="music-form"><label>Videoquelle<input id="video-source" name="source" required maxlength="8192" placeholder="Link einfügen oder Dateinamen eingeben" autocomplete="off"></label><div class="music-actions"><button class="music-primary" name="mode" value="play">Video jetzt abspielen</button><button name="mode" value="enqueue">Video zur Queue hinzufügen</button></div><small>„Jetzt abspielen“ ersetzt die laufende Wiedergabe und die Warteschlange.</small></form>
         </section>
         <section class="panel music-box music-queue-box"><div class="music-section-head"><h2>Video-Warteschlange</h2><span id="video-queue-count" class="music-counter">0</span></div><ol id="video-queue"></ol><p id="video-queue-empty" class="music-empty">Noch nichts geplant. Füge das nächste Video zur Queue hinzu.</p></section>
@@ -78,16 +78,16 @@ export async function mountVideo(root, api) {
     for (const bot of bots) {
       let button = [...list.children].find(element => element.dataset.id === bot.id);
       if (!button) { button = document.createElement('button'); button.type = 'button'; button.className = 'music-bot'; button.dataset.id = bot.id; button.innerHTML = '<span class="music-bot-icon" aria-hidden="true">▶</span><span class="music-bot-info"><strong></strong><small></small></span><span class="music-bot-dot"></span>'; button.onclick = () => { selected = bot.id; find('#video-volume').dataset.dirty = ''; render(); }; list.append(button); }
-      button.querySelector('strong').textContent = bot.id; button.querySelector('small').textContent = (bot.permanent ? 'Permanent · ' : 'Temporär · ') + (bot.title || (bot.connected ? 'Verbunden · Channel ' + bot.channelId : 'Getrennt'));
-      button.dataset.connected = String(bot.connected); button.setAttribute('aria-label', bot.id + (bot.connected ? ' · verbunden' : ' · getrennt')); button.setAttribute('aria-pressed', String(bot.id === selected));
+      button.querySelector('strong').textContent = bot.id; button.querySelector('small').textContent = (bot.permanent ? 'Permanent, ' : 'Temporär, ') + (bot.title || (bot.connected ? 'verbunden, Channel ' + bot.channelId : 'getrennt'));
+      button.dataset.connected = String(bot.connected); button.setAttribute('aria-label', bot.id + (bot.connected ? ', verbunden' : ', getrennt')); button.setAttribute('aria-pressed', String(bot.id === selected));
     }
     text('#video-count', bots.length); find('#video-empty').hidden = bots.length > 0;
     const bot = chosen();
     text('#video-phase', bot ? ({ LOADING: 'Lädt …', PLAYING: 'Stream läuft', PAUSED: 'Pausiert', ERROR: 'Fehler', STOPPED: 'Bereit' }[bot.phase] || bot.phase) : 'Kein Video-Bot gewählt');
     find('#video-phase').dataset.phase = bot?.phase || 'STOPPED';
     text('#video-title', bot?.title || 'Video bereitstellen'); text('#video-current', bot?.current || '');
-    text('#video-status', bot ? `${bot.id} · Channel ${bot.channelId} · ${bot.viewers} / 4 TS-Zuschauer · ${bot.previewViewers || 0} Webvorschauen` : 'Wähle einen Bot oder verbinde einen neuen.');
-    text('#video-client', bot ? `Client ${bot.clientId} · Channel ${bot.channelId}` : 'Kein Bot gewählt.');
+    text('#video-status', bot ? `${bot.id}, Channel ${bot.channelId}, ${bot.viewers} / 4 TS-Zuschauer, ${bot.previewViewers || 0} Webvorschauen` : 'Wähle einen Bot oder verbinde einen neuen.');
+    text('#video-client', bot ? `Client ${bot.clientId}, Channel ${bot.channelId}` : 'Kein Bot gewählt.');
     text('#video-problem', [bot?.error, bot?.viewerError].filter(Boolean).join(' ')); find('#video-problem').hidden = !find('#video-problem').textContent;
     find('#video-pause').dataset.videoAction = bot?.paused ? 'resume' : 'pause'; text('#video-pause', bot?.paused ? 'Video fortsetzen' : 'Video pausieren');
     if (!find('#video-volume').dataset.dirty && document.activeElement !== find('#video-volume') && document.activeElement !== find('#video-volume-range')) { find('#video-volume').value = String(bot?.volume ?? 25); find('#video-volume-range').value = String(bot?.volume ?? 25); }

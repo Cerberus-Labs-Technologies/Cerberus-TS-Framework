@@ -158,7 +158,6 @@ export function PluginView({
   ]);
   return (
     <>
-      {page.plugin === "music" && page.id === "control" && <MusicBotLimit api={api} editable={canAdminister} refresh={refresh} />}
       {loading && (
         <div
           className="space-y-4"
@@ -185,6 +184,9 @@ export function PluginView({
         data-plugin-page={`${page.plugin}/${page.id}`}
         aria-busy={loading}
       />
+      {page.plugin === "music" && page.id === "control" && (
+        <MusicBotLimit api={api} editable={canAdminister} refresh={refresh} />
+      )}
     </>
   );
 }

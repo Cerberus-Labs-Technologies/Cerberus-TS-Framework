@@ -10,6 +10,8 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { Tabs } from "radix-ui";
+import { useRevealEditor } from "@/lib/reveal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { type Api, type Channel, type Client, useResource } from "@/lib/api";
@@ -187,10 +189,50 @@ function DeleteAction({
     </details>
   );
 }
+/** Sections stay mounted, so switching between them never discards a draft. */
+function EditorSections({
+  label,
+  value,
+  onChange,
+  sections,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  sections: { id: string; title: string; content: ReactNode }[];
+}) {
+  const current = sections.some((item) => item.id === value)
+    ? value
+    : sections[0].id;
+  return (
+    <Tabs.Root value={current} onValueChange={onChange}>
+      <Tabs.List aria-label={label} className="segments">
+        {sections.map((item) => (
+          <Tabs.Trigger key={item.id} value={item.id} className="segment">
+            {item.title}
+          </Tabs.Trigger>
+        ))}
+      </Tabs.List>
+      {sections.map((item) => (
+        <Tabs.Content
+          key={item.id}
+          value={item.id}
+          forceMount
+          className="segment-content"
+        >
+          {item.content}
+        </Tabs.Content>
+      ))}
+    </Tabs.Root>
+  );
+}
+type SectionProps = { section: string; onSection: (value: string) => void };
 export function ChannelEditor({
   api,
   channel,
   channels,
+  section,
+  onSection,
   onSaved,
   onDeleted,
 }: {
@@ -199,7 +241,7 @@ export function ChannelEditor({
   channels: Channel[];
   onSaved: (id: number) => void;
   onDeleted: () => void;
-}) {
+} & SectionProps) {
   const [detail, setDetail] = useState<Detail>(),
     [error, setError] = useState<string>(),
     [reload, setReload] = useState(0);
@@ -219,7 +261,7 @@ export function ChannelEditor({
   }, [api, channel?.id, reload]);
   if (channel && !detail)
     return (
-      <div className="p-6">
+      <div className="admin-body">
         <ErrorBox message={error} />
         {error ? (
           <Button variant="outline" onClick={() => setReload((v) => v + 1)}>
@@ -237,6 +279,8 @@ export function ChannelEditor({
       detail={detail}
       channel={channel}
       channels={channels}
+      section={section}
+      onSection={onSection}
       onSaved={(id) => {
         setReload((v) => v + 1);
         onSaved(id);
@@ -250,6 +294,8 @@ function ChannelForm({
   detail,
   channel,
   channels,
+  section,
+  onSection,
   onSaved,
   onDeleted,
 }: {
@@ -259,7 +305,7 @@ function ChannelForm({
   channels: Channel[];
   onSaved: (id: number) => void;
   onDeleted: () => void;
-}) {
+} & SectionProps) {
   const op = useOperation();
   const [name, setName] = useState(detail?.name ?? ""),
     [topic, setTopic] = useState(detail?.topic ?? ""),
@@ -340,203 +386,243 @@ function ChannelForm({
     )
       onSaved(id!);
   }
+  const settings = (
+    <form onSubmit={save}>
+      <fieldset disabled={op.busy} className="admin-form">
+        <legend className="sr-only">Channel-Einstellungen</legend>
+        <FormLabel label="Channel-Name">
+          <Input
+            required
+            maxLength={40}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </FormLabel>
+        <FormLabel label="Thema">
+          <Input
+            maxLength={255}
+            value={topic}
+            onChange={(e) => setTopic(e.target.value)}
+          />
+        </FormLabel>
+        <FormLabel label="Beschreibung">
+          <textarea
+            rows={4}
+            maxLength={8192}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </FormLabel>
+        <div className="admin-two">
+          <FormLabel label="Channel-Typ">
+            <select
+              value={lifetime}
+              onChange={(e) => setLifetime(e.target.value)}
+            >
+              <option value="permanent">Permanent</option>
+              <option value="semi">Semi-permanent</option>
+              <option value="temporary">Temporär</option>
+            </select>
+          </FormLabel>
+          <FormLabel label="Maximale Clients" help="−1 bedeutet unbegrenzt.">
+            <Input
+              type="number"
+              min={-1}
+              max={2147483647}
+              required
+              value={maxClients}
+              onChange={(e) => setMaxClients(Number(e.target.value))}
+            />
+          </FormLabel>
+        </div>
+        <details className="more">
+          <summary>Audio und Passwort</summary>
+          <div className="admin-form mt-4">
+            <FormLabel label="Audio-Codec">
+              <select
+                value={codec}
+                onChange={(e) => setCodec(Number(e.target.value))}
+              >
+                {[
+                  "Speex Narrowband",
+                  "Speex Wideband",
+                  "Speex Ultra-Wideband",
+                  "CELT Mono",
+                  "Opus Voice",
+                  "Opus Music",
+                ].map((name, id) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </FormLabel>
+            <div className="admin-two">
+              <FormLabel label="Codec-Qualität">
+                <Input
+                  type="number"
+                  min={0}
+                  max={10}
+                  required
+                  value={quality}
+                  onChange={(e) => setQuality(Number(e.target.value))}
+                />
+              </FormLabel>
+              <FormLabel label="Benötigte Talk-Power">
+                <Input
+                  type="number"
+                  min={0}
+                  max={2147483647}
+                  required
+                  value={talkPower}
+                  onChange={(e) => setTalkPower(Number(e.target.value))}
+                />
+              </FormLabel>
+            </div>
+            <p className="admin-help">
+              {detail?.hasPassword
+                ? "Ein Channel-Passwort ist gesetzt."
+                : "Kein Channel-Passwort gesetzt."}
+            </p>
+            <label className="admin-check">
+              <input
+                type="checkbox"
+                checked={changePassword}
+                onChange={(e) => setChangePassword(e.target.checked)}
+              />
+              Passwort ändern
+            </label>
+            {changePassword && (
+              <FormLabel
+                label="Neues Channel-Passwort"
+                help="Ein leeres Feld entfernt das Passwort."
+              >
+                <Input
+                  type="password"
+                  autoComplete="new-password"
+                  maxLength={128}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </FormLabel>
+            )}
+          </div>
+        </details>
+        {!channel && placement}
+        <Button type="submit">
+          {channel ? "Channel speichern" : "Channel erstellen"}
+        </Button>
+      </fieldset>
+    </form>
+  );
+  if (!channel)
+    return (
+      <div className="admin-body">
+        {op.feedback}
+        {settings}
+      </div>
+    );
+  const position = (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (
+          await op.run(
+            (signal) =>
+              api.request(
+                `/api/web/channels/${channel.id}/move`,
+                json("POST", { parentId: parent, order }, signal),
+              ),
+            "Channel verschoben.",
+          )
+        )
+          onSaved(channel.id);
+      }}
+    >
+      <fieldset disabled={op.busy} className="admin-form">
+        <legend className="sr-only">Position ändern</legend>
+        {placement}
+        <Button type="submit">Channel verschieben</Button>
+      </fieldset>
+    </form>
+  );
+  const removal = (
+    <DeleteAction
+      name={detail!.name}
+      busy={op.busy}
+      onDelete={async () => {
+        if (
+          await op.run(
+            (signal) =>
+              api.request(
+                `/api/web/channels/${channel.id}`,
+                json("DELETE", { expectedName: detail!.name }, signal),
+              ),
+            "Channel gelöscht.",
+          )
+        )
+          onDeleted();
+      }}
+    />
+  );
   return (
     <div className="admin-body">
       {op.feedback}
-      <form onSubmit={save}>
-        <fieldset disabled={op.busy} className="admin-form">
-          <legend className="sr-only">Channel-Einstellungen</legend>
-          <FormLabel label="Channel-Name">
-            <Input
-              required
-              maxLength={40}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </FormLabel>
-          <FormLabel label="Thema">
-            <Input
-              maxLength={255}
-              value={topic}
-              onChange={(e) => setTopic(e.target.value)}
-            />
-          </FormLabel>
-          <FormLabel label="Beschreibung">
-            <textarea
-              rows={4}
-              maxLength={8192}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </FormLabel>
-          <div className="admin-two">
-            <FormLabel label="Channel-Typ">
-              <select
-                value={lifetime}
-                onChange={(e) => setLifetime(e.target.value)}
-              >
-                <option value="permanent">Permanent</option>
-                <option value="semi">Semi-permanent</option>
-                <option value="temporary">Temporär</option>
-              </select>
-            </FormLabel>
-            <FormLabel label="Maximale Clients" help="−1 bedeutet unbegrenzt.">
-              <Input
-                type="number"
-                min={-1}
-                max={2147483647}
-                required
-                value={maxClients}
-                onChange={(e) => setMaxClients(Number(e.target.value))}
-              />
-            </FormLabel>
-          </div>
-          <details>
-            <summary>Audio und Passwort</summary>
-            <div className="admin-form mt-4">
-              <FormLabel label="Audio-Codec">
-                <select
-                  value={codec}
-                  onChange={(e) => setCodec(Number(e.target.value))}
-                >
-                  {[
-                    "Speex Narrowband",
-                    "Speex Wideband",
-                    "Speex Ultra-Wideband",
-                    "CELT Mono",
-                    "Opus Voice",
-                    "Opus Music",
-                  ].map((name, id) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </FormLabel>
-              <div className="admin-two">
-                <FormLabel label="Codec-Qualität">
-                  <Input
-                    type="number"
-                    min={0}
-                    max={10}
-                    required
-                    value={quality}
-                    onChange={(e) => setQuality(Number(e.target.value))}
-                  />
-                </FormLabel>
-                <FormLabel label="Benötigte Talk-Power">
-                  <Input
-                    type="number"
-                    min={0}
-                    max={2147483647}
-                    required
-                    value={talkPower}
-                    onChange={(e) => setTalkPower(Number(e.target.value))}
-                  />
-                </FormLabel>
-              </div>
-              <p className="admin-help">
-                {detail?.hasPassword
-                  ? "Ein Channel-Passwort ist gesetzt."
-                  : "Kein Channel-Passwort gesetzt."}
-              </p>
-              <label className="admin-check">
-                <input
-                  type="checkbox"
-                  checked={changePassword}
-                  onChange={(e) => setChangePassword(e.target.checked)}
-                />
-                Passwort ändern
-              </label>
-              {changePassword && (
-                <FormLabel
-                  label="Neues Channel-Passwort"
-                  help="Ein leeres Feld entfernt das Passwort."
-                >
-                  <Input
-                    type="password"
-                    autoComplete="new-password"
-                    maxLength={128}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </FormLabel>
-              )}
-            </div>
-          </details>
-          {!channel && placement}
-          <Button type="submit">
-            {channel ? "Channel speichern" : "Channel erstellen"}
-          </Button>
-        </fieldset>
-      </form>
-      {channel && (
-        <>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (
-                await op.run(
-                  (signal) =>
-                    api.request(
-                      `/api/web/channels/${channel.id}/move`,
-                      json("POST", { parentId: parent, order }, signal),
-                    ),
-                  "Channel verschoben.",
-                )
-              )
-                onSaved(channel.id);
-            }}
-          >
-            <fieldset disabled={op.busy} className="admin-form admin-separated">
-              <legend>Position ändern</legend>
-              {placement}
-              <Button variant="outline" type="submit">
-                Channel verschieben
-              </Button>
-            </fieldset>
-          </form>
-          <PermissionEditor api={api} kind="channel" id={channel.id} />
-          <DeleteAction
-            name={detail!.name}
-            busy={op.busy}
-            onDelete={async () => {
-              if (
-                await op.run(
-                  (signal) =>
-                    api.request(
-                      `/api/web/channels/${channel.id}`,
-                      json("DELETE", { expectedName: detail!.name }, signal),
-                    ),
-                  "Channel gelöscht.",
-                )
-              )
-                onDeleted();
-            }}
-          />
-        </>
-      )}
+      <EditorSections
+        label="Bereiche des Channels"
+        value={section}
+        onChange={onSection}
+        sections={[
+          {
+            id: "general",
+            title: "Allgemein",
+            content: (
+              <>
+                {settings}
+                {removal}
+              </>
+            ),
+          },
+          { id: "position", title: "Position", content: position },
+          {
+            id: "rights",
+            title: "Rechte",
+            content: (
+              <PermissionEditor api={api} kind="channel" id={channel.id} />
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }
 
 export function GroupsPage({ api, refresh }: { api: Api; refresh: number }) {
   const [kind, setKind] = useState<"server" | "channel">("server");
+  const [section, setSection] = useState("general");
   return (
     <div className="admin-page">
-      <div className="admin-tabs" role="group" aria-label="Gruppentyp">
+      <div className="segments" role="group" aria-label="Gruppentyp">
         {(["server", "channel"] as const).map((value) => (
-          <Button
+          <button
             key={value}
-            variant={kind === value ? "default" : "outline"}
+            type="button"
+            className="segment"
             aria-pressed={kind === value}
             onClick={() => setKind(value)}
           >
             {value === "server" ? "Servergruppen" : "Channelgruppen"}
-          </Button>
+          </button>
         ))}
       </div>
-      <GroupManagement key={kind} api={api} kind={kind} refresh={refresh} />
+      <GroupManagement
+        key={kind}
+        api={api}
+        kind={kind}
+        refresh={refresh}
+        section={section}
+        onSection={setSection}
+      />
     </div>
   );
 }
@@ -544,11 +630,13 @@ function GroupManagement({
   api,
   kind,
   refresh,
+  section,
+  onSection,
 }: {
   api: Api;
   kind: "server" | "channel";
   refresh: number;
-}) {
+} & SectionProps) {
   const [selected, setSelected] = useState<number>(),
     [creating, setCreating] = useState(false),
     [changed, setChanged] = useState(0),
@@ -559,14 +647,16 @@ function GroupManagement({
     refresh + changed,
   );
   const group = groups.data?.find((g) => g.id === selected);
+  const editor = useRef<HTMLElement>(null);
+  useRevealEditor(editor, creating ? "new" : selected);
   return (
     <>
       <p role="status" className="admin-notice">
         {notice}
       </p>
       <div className="admin-layout">
-        <section className="panel">
-          <div className="panel-heading">
+        <section>
+          <div className="list-heading">
             <h2>{kind === "server" ? "Servergruppen" : "Channelgruppen"}</h2>
             <Button
               variant="outline"
@@ -581,9 +671,7 @@ function GroupManagement({
           </div>
           <ErrorBox message={groups.error} />
           {!groups.data && groups.loading ? (
-            <p className="p-6" role="status">
-              Gruppen werden geladen …
-            </p>
+            <p role="status">Gruppen werden geladen …</p>
           ) : (
             <div className="admin-list">
               {groups.data?.map((group) => (
@@ -599,8 +687,8 @@ function GroupManagement({
                 >
                   <span>{group.name}</span>
                   <small>
-                    #{group.id}
-                    {group.type !== 1 ? " · schreibgeschützt" : ""}
+                    ID {group.id}
+                    {group.type !== 1 ? ", schreibgeschützt" : ""}
                   </small>
                 </button>
               ))}
@@ -608,9 +696,14 @@ function GroupManagement({
             </div>
           )}
         </section>
-        <section className="panel">
+        <section ref={editor} className="panel editor-panel">
           <div className="panel-heading">
-            <h2>{creating ? "Gruppe erstellen" : "Gruppen-Details"}</h2>
+            <h2>
+              {creating ? "Neue Gruppe" : (group?.name ?? "Gruppe bearbeiten")}
+            </h2>
+            {group && !creating && (
+              <span className="heading-id">ID {group.id}</span>
+            )}
           </div>
           {creating || group ? (
             <GroupEditor
@@ -619,6 +712,8 @@ function GroupManagement({
               kind={kind}
               group={creating ? undefined : group}
               groups={groups.data ?? []}
+              section={section}
+              onSection={onSection}
               onSaved={(id) => {
                 setChanged((v) => v + 1);
                 setSelected(id);
@@ -632,8 +727,9 @@ function GroupManagement({
               }}
             />
           ) : (
-            <p className="p-6 text-muted-foreground">
-              Wähle eine Gruppe oder erstelle eine neue.
+            <p className="editor-hint">
+              Wähle in der Liste eine Gruppe, um Name, Rechte und{" "}
+              {kind === "server" ? "Mitglieder" : "Zuweisungen"} zu ändern.
             </p>
           )}
         </section>
@@ -646,6 +742,8 @@ function GroupEditor({
   kind,
   group,
   groups,
+  section,
+  onSection,
   onSaved,
   onDeleted,
 }: {
@@ -655,117 +753,151 @@ function GroupEditor({
   groups: Group[];
   onSaved: (id: number) => void;
   onDeleted: () => void;
-}) {
+} & SectionProps) {
   const [name, setName] = useState(group?.name ?? ""),
     [expectedName, setExpectedName] = useState(group?.name),
     [copy, setCopy] = useState(0);
   const op = useOperation(),
     editable = !group || group.type === 1;
+  const settings = (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        let id = group?.id;
+        if (
+          await op.run(async (signal) => {
+            const saved = await api.request<{ id: number } | undefined>(
+              `/api/web/groups/${kind}${group ? `/${group.id}` : ""}`,
+              json(
+                group ? "PUT" : "POST",
+                {
+                  name,
+                  ...(group
+                    ? { expectedName }
+                    : copy
+                      ? { copyFrom: copy }
+                      : {}),
+                },
+                signal,
+              ),
+            );
+            if (saved) id = saved.id;
+          }, "Gruppe gespeichert.")
+        ) {
+          setExpectedName(name);
+          onSaved(id!);
+        }
+      }}
+    >
+      <fieldset disabled={op.busy || !editable} className="admin-form">
+        <legend className="sr-only">Gruppe bearbeiten</legend>
+        <FormLabel label="Gruppenname">
+          <Input
+            required
+            maxLength={30}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </FormLabel>
+        {!group && (
+          <FormLabel label="Rechte kopieren von">
+            <select
+              value={copy}
+              onChange={(e) => setCopy(Number(e.target.value))}
+            >
+              <option value="0">Neue Gruppe mit Servervorgaben</option>
+              {groups
+                .filter((g) => g.type === 0 || g.type === 1)
+                .map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name} (#{g.id})
+                  </option>
+                ))}
+            </select>
+          </FormLabel>
+        )}
+        <Button type="submit">
+          {group ? "Gruppenname speichern" : "Gruppe erstellen"}
+        </Button>
+      </fieldset>
+    </form>
+  );
+  if (!group)
+    return (
+      <div className="admin-body">
+        {op.feedback}
+        {settings}
+      </div>
+    );
+  const removal = editable && (
+    <DeleteAction
+      name={expectedName ?? group.name}
+      group
+      busy={op.busy}
+      onDelete={async (force) => {
+        if (
+          await op.run(
+            (signal) =>
+              api.request(
+                `/api/web/groups/${kind}/${group.id}`,
+                json("DELETE", { expectedName, force }, signal),
+              ),
+            "Gruppe gelöscht.",
+          )
+        )
+          onDeleted();
+      }}
+    />
+  );
   return (
     <div className="admin-body">
       {op.feedback}
       {!editable && (
-        <p className="admin-help mb-4">
+        <p className="admin-note">
           Vorlagen- und Query-Gruppen sind hier schreibgeschützt.
         </p>
       )}
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          let id = group?.id;
-          if (
-            await op.run(async (signal) => {
-              const saved = await api.request<{ id: number } | undefined>(
-                `/api/web/groups/${kind}${group ? `/${group.id}` : ""}`,
-                json(
-                  group ? "PUT" : "POST",
-                  {
-                    name,
-                    ...(group
-                      ? { expectedName }
-                      : copy
-                        ? { copyFrom: copy }
-                        : {}),
-                  },
-                  signal,
-                ),
-              );
-              if (saved) id = saved.id;
-            }, "Gruppe gespeichert.")
-          ) {
-            setExpectedName(name);
-            onSaved(id!);
-          }
-        }}
-      >
-        <fieldset disabled={op.busy || !editable} className="admin-form">
-          <legend className="sr-only">Gruppe bearbeiten</legend>
-          <FormLabel label="Gruppenname">
-            <Input
-              required
-              maxLength={30}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </FormLabel>
-          {!group && (
-            <FormLabel label="Rechte kopieren von">
-              <select
-                value={copy}
-                onChange={(e) => setCopy(Number(e.target.value))}
-              >
-                <option value="0">Neue Gruppe mit Servervorgaben</option>
-                {groups
-                  .filter((g) => g.type === 0 || g.type === 1)
-                  .map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name} (#{g.id})
-                    </option>
-                  ))}
-              </select>
-            </FormLabel>
-          )}
-          <Button type="submit">
-            {group ? "Gruppenname speichern" : "Gruppe erstellen"}
-          </Button>
-        </fieldset>
-      </form>
-      {group && (
-        <>
-          <PermissionEditor
-            api={api}
-            kind={`${kind}-group`}
-            id={group.id}
-            readOnly={!editable}
-          />
-          <MemberEditor
-            api={api}
-            kind={kind}
-            id={group.id}
-            readOnly={!editable}
-          />
-          {editable && (
-            <DeleteAction
-              name={expectedName ?? group.name}
-              group
-              busy={op.busy}
-              onDelete={async (force) => {
-                if (
-                  await op.run(
-                    (signal) =>
-                      api.request(
-                        `/api/web/groups/${kind}/${group.id}`,
-                        json("DELETE", { expectedName, force }, signal),
-                      ),
-                    "Gruppe gelöscht.",
-                  )
-                )
-                  onDeleted();
-              }}
-            />
-          )}
-        </>
-      )}
+      <EditorSections
+        label="Bereiche der Gruppe"
+        value={section}
+        onChange={onSection}
+        sections={[
+          {
+            id: "general",
+            title: "Allgemein",
+            content: (
+              <>
+                {settings}
+                {removal}
+              </>
+            ),
+          },
+          {
+            id: "rights",
+            title: "Rechte",
+            content: (
+              <PermissionEditor
+                api={api}
+                kind={`${kind}-group`}
+                id={group.id}
+                readOnly={!editable}
+              />
+            ),
+          },
+          {
+            id: "members",
+            title: kind === "server" ? "Mitglieder" : "Zuweisungen",
+            content: (
+              <MemberEditor
+                api={api}
+                kind={kind}
+                id={group.id}
+                readOnly={!editable}
+              />
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }
@@ -809,8 +941,7 @@ function PermissionEditor({
       .includes(search.toLowerCase()),
   );
   return (
-    <section className="admin-separated" aria-label="Rechte bearbeiten">
-      <h3>Rechte</h3>
+    <section aria-label="Rechte bearbeiten">
       <ErrorBox message={catalog.error || permissions.error} />
       {op.feedback}
       <FormLabel label="Gesetzte Rechte durchsuchen">
@@ -830,8 +961,8 @@ function PermissionEditor({
               </code>
               <p className="admin-help">
                 Wert {p.value}
-                {p.negated ? " · Negated" : ""}
-                {p.skip ? " · Skip" : ""}
+                {p.negated ? ", Negated" : ""}
+                {p.skip ? ", Skip" : ""}
               </p>
             </div>
             <div className="admin-actions">
@@ -903,7 +1034,7 @@ function PermissionEditor({
         }}
       >
         <fieldset disabled={op.busy || readOnly} className="admin-form">
-          <legend className="sr-only">Recht setzen</legend>
+          <legend>Recht setzen</legend>
           <FormLabel label="Recht" help={entry?.description}>
             <Input
               required
@@ -950,9 +1081,7 @@ function PermissionEditor({
               </label>
             </div>
           )}
-          <Button type="submit" variant="outline">
-            Recht speichern
-          </Button>
+          <Button type="submit">Recht speichern</Button>
         </fieldset>
       </form>
     </section>
@@ -983,8 +1112,7 @@ function MemberEditor({
   const op = useOperation(),
     datalist = useId();
   return (
-    <section className="admin-separated" aria-label="Gruppenzuweisungen">
-      <h3>{kind === "server" ? "Mitglieder" : "Channel-Zuweisungen"}</h3>
+    <section aria-label="Gruppenzuweisungen">
       <ErrorBox message={members.error || clients.error || channels.error} />
       {op.feedback}
       <div className="admin-rights">
@@ -1003,7 +1131,7 @@ function MemberEditor({
               <p className="admin-help">
                 DB-ID {member.databaseId}
                 {member.channelId
-                  ? ` · ${channels.data?.find((c) => c.id === member.channelId)?.name ?? `Channel #${member.channelId}`}`
+                  ? `, ${channels.data?.find((c) => c.id === member.channelId)?.name ?? `Channel #${member.channelId}`}`
                   : ""}
               </p>
             </div>
@@ -1064,7 +1192,7 @@ function MemberEditor({
         }}
       >
         <fieldset disabled={op.busy || readOnly} className="admin-form">
-          <legend className="sr-only">Gruppe zuweisen</legend>
+          <legend>Gruppe zuweisen</legend>
           <FormLabel
             label="Client-Datenbank-ID"
             help="Online-Client aus der Liste wählen oder die DB-ID eines Offline-Clients eingeben."
@@ -1104,9 +1232,7 @@ function MemberEditor({
               </select>
             </FormLabel>
           )}
-          <Button type="submit" variant="outline">
-            Gruppe zuweisen
-          </Button>
+          <Button type="submit">Gruppe zuweisen</Button>
         </fieldset>
       </form>
     </section>

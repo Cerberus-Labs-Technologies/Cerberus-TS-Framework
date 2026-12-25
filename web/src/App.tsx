@@ -10,38 +10,29 @@ import { ApiError } from "@/lib/api";
 import { ThemeSelect } from "@/components/ThemeSelect";
 import { PluginsPage } from "@/components/PluginsPage";
 import { ChannelEditor, GroupsPage } from "@/components/Administration";
+import { ChannelTree } from "@/components/ChannelTree";
+import { Overview } from "@/components/Overview";
+import { Bands, Folder, Mark } from "@/components/Shell";
+import { Empty, InlineError, LoadingRows } from "@/components/States";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
 import {
-  CheckCircledIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  ArrowRightIcon,
-  CubeIcon,
-  DashboardIcon,
-  ExitIcon,
-  LayersIcon,
-  MixerHorizontalIcon,
-  PersonIcon,
-  ReloadIcon,
-  SpeakerLoudIcon,
-  HamburgerMenuIcon,
-  MagnifyingGlassIcon,
   Cross2Icon,
+  ExitIcon,
+  HamburgerMenuIcon,
+  ReloadIcon,
 } from "@radix-ui/react-icons";
 import { cn } from "cn";
+import { useRevealEditor } from "@/lib/reveal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Separator } from "@/components/ui/separator";
 import {
   Sheet,
   SheetContent,
@@ -70,386 +61,10 @@ import {
   type Api,
   type Channel,
   type Client,
-  type MusicBot,
   type PluginPage,
   type Status,
 } from "@/lib/api";
 
-function Mark({ compact = false }: { compact?: boolean }) {
-  return (
-    <span className="flex items-center gap-3">
-      <img src="/favicon.svg" alt="" className="size-9" />
-      {!compact && (
-        <span className="text-[21px] font-medium tracking-tight">
-          Cerberus <span className="text-muted-foreground">TS</span>
-        </span>
-      )}
-    </span>
-  );
-}
-function InlineError({
-  message,
-  retry,
-}: {
-  message?: string;
-  retry?: () => void;
-}) {
-  if (!message) return null;
-  return (
-    <div className="inline-error" role="alert">
-      <p>{message}</p>
-      {retry && (
-        <Button variant="outline" onClick={retry}>
-          Abruf wiederholen
-        </Button>
-      )}
-    </div>
-  );
-}
-function Empty({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="empty-state">
-      <LayersIcon className="mb-4 size-6 text-muted-foreground" />
-      <h3 className="font-medium">{title}</h3>
-      <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
-        {children}
-      </p>
-    </div>
-  );
-}
-function LoadingRows() {
-  return (
-    <div
-      className="space-y-4 p-6"
-      role="status"
-      aria-label="Daten werden geladen"
-    >
-      {[0, 1, 2, 3].map((value) => (
-        <Skeleton key={value} className="h-10 w-full" />
-      ))}
-    </div>
-  );
-}
-
-function ChannelTree({
-  channels,
-  clients,
-  selected,
-  onSelect,
-  compact = false,
-}: {
-  channels: Channel[];
-  clients: Client[];
-  selected?: number;
-  onSelect?: (id: number) => void;
-  compact?: boolean;
-}) {
-  const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
-  const known = new Set(channels.map((channel) => channel.id));
-  function rows(parent: number, ancestors = new Set<number>()): ReactNode {
-    return channels
-      .filter((channel) =>
-        parent === 0
-          ? channel.parentId === 0 || !known.has(channel.parentId)
-          : channel.parentId === parent,
-      )
-      .map((channel) => {
-        if (ancestors.has(channel.id)) return null;
-        const children = channels.some(
-          (child) => child.parentId === channel.id,
-        );
-        const users = clients.filter(
-          (client) => client.channelId === channel.id,
-        );
-        const closed = collapsed.has(channel.id);
-        return (
-          <li key={channel.id}>
-            <div
-              className={cn(
-                "channel-row",
-                selected === channel.id && "channel-row-selected",
-              )}
-            >
-              <button
-                className="tree-toggle"
-                disabled={!children && users.length === 0}
-                aria-label={`${channel.name} ${closed ? "aufklappen" : "zuklappen"}`}
-                aria-expanded={children || users.length ? !closed : undefined}
-                onClick={() =>
-                  setCollapsed((previous) => {
-                    const next = new Set(previous);
-                    if (next.has(channel.id)) next.delete(channel.id);
-                    else next.add(channel.id);
-                    return next;
-                  })
-                }
-              >
-                {children || users.length ? (
-                  closed ? (
-                    <ChevronRightIcon />
-                  ) : (
-                    <ChevronDownIcon />
-                  )
-                ) : (
-                  <span className="size-4" />
-                )}
-              </button>
-              <button
-                className="channel-name"
-                onClick={() => onSelect?.(channel.id)}
-                aria-pressed={selected === channel.id}
-              >
-                <SpeakerLoudIcon className="shrink-0 text-muted-foreground" />
-                <span className="min-w-0 truncate">{channel.name}</span>
-              </button>
-              <span className="channel-count">
-                {channel.clients ?? users.length}
-              </span>
-            </div>
-            {!closed && (children || users.length > 0) && (
-              <ul className="tree-children">
-                {!compact &&
-                  users.map((client) => (
-                    <li key={`client-${client.id}`} className="tree-user">
-                      <span className="client-initial">
-                        {client.nickname.slice(0, 1).toUpperCase()}
-                      </span>
-                      <span className="truncate">{client.nickname}</span>
-                    </li>
-                  ))}
-                {children &&
-                  rows(channel.id, new Set([...ancestors, channel.id]))}
-              </ul>
-            )}
-          </li>
-        );
-      });
-  }
-  return (
-    <ul className="channel-tree" aria-label="Channelstruktur">
-      {rows(0)}
-    </ul>
-  );
-}
-
-function Overview({
-  api,
-  refresh,
-  status,
-  statusError,
-  pages,
-}: {
-  api: Api;
-  refresh: number;
-  status?: Status;
-  statusError?: string;
-  pages: PluginPage[];
-}) {
-  const channels = useResource<Channel[]>(api, "/api/web/channels", refresh);
-  const clients = useResource<Client[]>(api, "/api/web/clients", refresh);
-  const music = useResource<MusicBot[]>(api, "/api/web/music", refresh);
-  const [selected, setSelected] = useState<number>();
-  const selectedChannel = channels.data?.find(
-    (channel) => channel.id === selected,
-  );
-  const online =
-    clients.data?.length ??
-    (status?.onlineClients != null && status.queryClients != null
-      ? Math.max(0, status.onlineClients - status.queryClients)
-      : undefined);
-  return (
-    <>
-      <div className="metric-row">
-        {[
-          {
-            label: "Clients verbunden",
-            value: online,
-            detail: status?.maxClients
-              ? `von ${status.maxClients} Plätzen`
-              : "Aktueller Serverstand",
-          },
-          {
-            label: "Channels",
-            value: channels.data?.length,
-            detail: "Auf deinem Server",
-          },
-          {
-            label: "Musikbots",
-            value: music.data?.filter((bot) => bot.connected).length,
-            detail: "Mit Voice verbunden",
-          },
-          {
-            label: "Plugin-Seiten",
-            value: pages.length,
-            detail: "Im Webinterface",
-          },
-        ].map((item) => (
-          <div className="metric" key={item.label}>
-            <span className="text-sm text-muted-foreground">{item.label}</span>
-            {item.value == null ? (
-              <Skeleton className="my-3 h-10 w-14" />
-            ) : (
-              <strong>{item.value}</strong>
-            )}
-            <span className="text-sm text-muted-foreground">{item.detail}</span>
-          </div>
-        ))}
-      </div>
-      <div className="overview-grid">
-        <section className="panel">
-          <div className="panel-heading">
-            <h2>Dein Server</h2>
-            <Badge variant="secondary">Channelstruktur</Badge>
-          </div>
-          <InlineError message={channels.error} retry={channels.retry} />
-          {!channels.data && channels.loading ? (
-            <LoadingRows />
-          ) : channels.data?.length ? (
-            <ChannelTree
-              channels={channels.data}
-              clients={clients.data ?? []}
-              selected={selected}
-              onSelect={setSelected}
-            />
-          ) : (
-            <Empty title="Keine Channels geladen">
-              Sobald eine TeamSpeak-Verbindung besteht, erscheint hier deine
-              Channelstruktur.
-            </Empty>
-          )}
-        </section>
-        <div className="space-y-6">
-          <section className="panel">
-            <div className="panel-heading">
-              <h2>{selectedChannel ? "Channel im Fokus" : "Verbindung"}</h2>
-              <span
-                className="status-dot"
-                data-connected={!statusError && Boolean(status?.connected)}
-              />
-            </div>
-            <div className="p-6">
-              {selectedChannel ? (
-                <>
-                  <p className="text-xl font-medium tracking-tight">
-                    {selectedChannel.name}
-                  </p>
-                  <dl className="detail-list">
-                    <div>
-                      <dt>Channel-ID</dt>
-                      <dd>#{selectedChannel.id}</dd>
-                    </div>
-                    <div>
-                      <dt>Verbundene Clients</dt>
-                      <dd>{selectedChannel.clients ?? "—"}</dd>
-                    </div>
-                    <div>
-                      <dt>Parent-ID</dt>
-                      <dd>{selectedChannel.parentId || "Root"}</dd>
-                    </div>
-                  </dl>
-                </>
-              ) : (
-                <>
-                  <p className="text-xl font-medium tracking-tight">
-                    {statusError
-                      ? "Status unbekannt"
-                      : status?.connected
-                        ? "TeamSpeak ist verbunden"
-                        : status
-                          ? "TeamSpeak ist getrennt"
-                          : "Status wird geladen"}
-                  </p>
-                  <dl className="detail-list">
-                    <div>
-                      <dt>Server-ID</dt>
-                      <dd>{status?.serverId ?? "—"}</dd>
-                    </div>
-                    <div>
-                      <dt>TeamSpeak-Version</dt>
-                      <dd>{status?.version ?? "—"}</dd>
-                    </div>
-                    <div>
-                      <dt>Bot-Status</dt>
-                      <dd>{status?.state ?? "Wird geladen"}</dd>
-                    </div>
-                  </dl>
-                </>
-              )}
-            </div>
-          </section>
-          <section className="panel">
-            <div className="panel-heading">
-              <h2>Musik</h2>
-              <SpeakerLoudIcon className="text-muted-foreground" />
-            </div>
-            <InlineError message={music.error} retry={music.retry} />
-            {music.data?.length ? (
-              <div className="divide-y">
-                {music.data.map((bot) => (
-                  <div className="p-6" key={bot.id}>
-                    <div className="mb-3 flex items-center justify-between gap-3">
-                      <Badge variant="secondary">{bot.id}</Badge>
-                      <span className="text-sm text-muted-foreground">
-                        {bot.volume} %
-                      </span>
-                    </div>
-                    <p className="text-lg font-medium">
-                      {bot.metadata?.title ??
-                        (bot.current ? "Audio läuft" : "Keine Wiedergabe")}
-                    </p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {[bot.metadata?.artist, bot.metadata?.station]
-                        .filter(Boolean)
-                        .join(" · ") ||
-                        (bot.paused
-                          ? "Pausiert"
-                          : bot.connected
-                            ? "Verbunden"
-                            : "Getrennt")}
-                    </p>
-                    {bot.error && (
-                      <p className="mt-3 text-sm text-destructive">
-                        {bot.error}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="p-6">
-                <p className="text-muted-foreground">
-                  Keine Musikbots in dieser Bot-Instanz.
-                </p>
-              </div>
-            )}
-          </section>
-          <section className="px-1">
-            <h2 className="mb-3 text-base font-medium">Deine Erweiterungen</h2>
-            {pages.length ? (
-              <div className="space-y-2">
-                {pages.map((page) => (
-                  <a
-                    className="extension-link"
-                    key={`${page.plugin}/${page.id}`}
-                    href={`#/plugins/${page.plugin}/${page.id}`}
-                  >
-                    <CubeIcon />
-                    <span>{page.title}</span>
-                    <ArrowRightIcon className="ml-auto" />
-                  </a>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Noch kein Plugin hat eine Web-Seite registriert.
-              </p>
-            )}
-          </section>
-        </div>
-      </div>
-    </>
-  );
-}
 function ClientsPage({ api, refresh }: { api: Api; refresh: number }) {
   const clients = useResource<Client[]>(api, "/api/web/clients", refresh);
   const channels = useResource<Channel[]>(api, "/api/web/channels", refresh);
@@ -460,27 +75,31 @@ function ClientsPage({ api, refresh }: { api: Api; refresh: number }) {
       .includes(search.toLocaleLowerCase("de")),
   );
   return (
-    <section className="panel">
-      <div className="p-6">
-        <Label htmlFor="client-search" className="mb-2">
-          Clients suchen
-        </Label>
-        <div className="relative max-w-sm">
-          <MagnifyingGlassIcon className="pointer-events-none absolute top-3.5 left-3 text-muted-foreground" />
+    <>
+      <div className="search-row">
+        <div className="search-field">
+          <Label htmlFor="client-search">Clients suchen</Label>
           <Input
             id="client-search"
+            type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            className="h-11 pl-9"
             placeholder="Nach Namen filtern"
           />
         </div>
+        {filtered && clients.data && (
+          <p className="text-muted-foreground" role="status">
+            {search
+              ? `${filtered.length} von ${clients.data.length} Clients`
+              : `${clients.data.length} ${clients.data.length === 1 ? "Client" : "Clients"}`}
+          </p>
+        )}
       </div>
       <InlineError message={clients.error} retry={clients.retry} />
       {!clients.data && clients.loading ? (
         <LoadingRows />
       ) : filtered?.length ? (
-        <Table>
+        <Table className="clients-table">
           <TableHeader>
             <TableRow>
               <TableHead>Client</TableHead>
@@ -493,27 +112,24 @@ function ClientsPage({ api, refresh }: { api: Api; refresh: number }) {
             {filtered.map((client) => (
               <TableRow key={client.id}>
                 <TableCell>
-                  <span className="flex items-center gap-3">
-                    <span className="client-initial">
+                  <span className="flex min-w-0 items-center gap-3">
+                    <span className="client-initial" aria-hidden="true">
                       {client.nickname.slice(0, 1).toUpperCase()}
                     </span>
-                    <span className="font-medium">{client.nickname}</span>
+                    <span className="client-nickname">{client.nickname}</span>
                   </span>
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Channel">
                   {channels.data?.find(
                     (channel) => channel.id === client.channelId,
                   )?.name ?? `#${client.channelId}`}
                 </TableCell>
-                <TableCell>
-                  <span className="font-mono text-xs text-muted-foreground">
-                    {client.serverGroups
-                      .map((group) => `#${group}`)
-                      .join(", ") || "Keine"}
-                  </span>
+                <TableCell data-label="Servergruppen">
+                  {client.serverGroups.map((group) => `#${group}`).join(", ") ||
+                    "Keine"}
                 </TableCell>
-                <TableCell className="text-right font-mono text-xs">
-                  #{client.id}
+                <TableCell data-label="Client-ID" className="text-right">
+                  {client.id}
                 </TableCell>
               </TableRow>
             ))}
@@ -530,26 +146,31 @@ function ClientsPage({ api, refresh }: { api: Api; refresh: number }) {
             : "Verbundene Benutzer und Voice-Bots erscheinen hier. Query-Verbindungen sind ausgeblendet."}
         </Empty>
       )}
-    </section>
+    </>
   );
 }
+
 function ChannelsPage({ api, refresh }: { api: Api; refresh: number }) {
   const channels = useResource<Channel[]>(api, "/api/web/channels", refresh);
   const clients = useResource<Client[]>(api, "/api/web/clients", refresh);
   const [selected, setSelected] = useState<number>();
   const [creating, setCreating] = useState(false);
+  const [section, setSection] = useState("general");
   const [notice, setNotice] = useState("");
+  const editor = useRef<HTMLElement>(null);
   const channel = channels.data?.find((item) => item.id === selected);
+  useRevealEditor(editor, creating ? "new" : selected);
   return (
     <div className="admin-layout">
-      <section className="panel">
-        <div className="panel-heading">
-          <h2>Channelstruktur</h2>
+      <section aria-labelledby="channel-list">
+        <div className="list-heading">
+          <h2 id="channel-list">Alle Channels</h2>
           <Button
             variant="outline"
             onClick={() => {
               setCreating(true);
               setSelected(undefined);
+              setNotice("");
             }}
           >
             Neuer Channel
@@ -566,6 +187,7 @@ function ChannelsPage({ api, refresh }: { api: Api; refresh: number }) {
             onSelect={(id) => {
               setSelected(id);
               setCreating(false);
+              setNotice("");
             }}
           />
         ) : (
@@ -574,25 +196,30 @@ function ChannelsPage({ api, refresh }: { api: Api; refresh: number }) {
           </Empty>
         )}
       </section>
-      <section className="panel h-fit">
-        <p role="status" className="admin-notice px-6 pt-4">
+      <section
+        ref={editor}
+        className="panel editor-panel"
+        aria-labelledby="channel-editor"
+      >
+        <div className="panel-heading">
+          <h2 id="channel-editor">
+            {creating
+              ? "Neuer Channel"
+              : (channel?.name ?? "Channel bearbeiten")}
+          </h2>
+          {channel && <span className="heading-id">ID {channel.id}</span>}
+        </div>
+        <p role="status" className="admin-notice editor-notice">
           {notice}
         </p>
-        <div className="panel-heading">
-          <h2>{creating ? "Channel erstellen" : "Channel-Details"}</h2>
-          {channel && (
-            <div className="admin-actions">
-              <span className="admin-current-name">{channel.name}</span>
-              <Badge variant="outline">#{channel.id}</Badge>
-            </div>
-          )}
-        </div>
         {creating || channel ? (
           <ChannelEditor
             key={`${creating ? "new" : selected}-${refresh}`}
             api={api}
             channel={creating ? undefined : channel}
             channels={channels.data ?? []}
+            section={section}
+            onSection={setSection}
             onSaved={(id) => {
               setSelected(id);
               setCreating(false);
@@ -606,14 +233,28 @@ function ChannelsPage({ api, refresh }: { api: Api; refresh: number }) {
             }}
           />
         ) : (
-          <Empty title="Wähle einen Channel">
-            Klicke links auf einen Namen, um die Details zu bearbeiten.
-          </Empty>
+          <p className="editor-hint">
+            Wähle in der Liste einen Channel, um Einstellungen, Position und
+            Rechte zu ändern.
+          </p>
         )}
       </section>
     </div>
   );
 }
+const states: Record<string, string> = {
+  LOADING: "Startet",
+  CONNECTING: "Verbindet",
+  STOPPING: "Wird beendet",
+  STOPPED: "Beendet",
+};
+const descriptions: Record<string, string> = {
+  "/clients": "Benutzer und Voice-Bots auf deinem TeamSpeak-Server.",
+  "/channels": "Channels anlegen, einsortieren und ihre Rechte verwalten.",
+  "/groups": "Server- und Channelgruppen, ihre Rechte und Mitglieder.",
+  "/account": "Dein Passwort und die Zugänge zur Weboberfläche.",
+  "/plugins": "Erweiterungen deiner Cerberus-Instanz.",
+};
 
 function Workspace({
   auth,
@@ -647,30 +288,36 @@ function Workspace({
     addEventListener("hashchange", update);
     return () => removeEventListener("hashchange", update);
   }, []);
+  // Without this, a page keeps the scroll offset of the previous page or the login form.
+  // The braces matter: newer browsers return a promise, which React would take for a cleanup.
+  useLayoutEffect(() => {
+    scrollTo({ top: 0, behavior: "instant" });
+  }, [path]);
   const notify = useCallback(
     (text: string, kind: "success" | "error" = "success") =>
       setNotice({ text, kind }),
     [],
   );
   const navigation = [
-    { path: "/", label: "Übersicht", icon: DashboardIcon },
-    { path: "/clients", label: "Clients", icon: PersonIcon },
-    { path: "/channels", label: "Channels", icon: SpeakerLoudIcon },
-    { path: "/groups", label: "Gruppen", icon: PersonIcon },
-    { path: "/plugins", label: "Plugins", icon: CubeIcon },
+    { path: "/", label: "Übersicht" },
+    { path: "/clients", label: "Clients" },
+    { path: "/channels", label: "Channels" },
+    { path: "/groups", label: "Gruppen" },
+    { path: "/plugins", label: "Plugins" },
     ...(session
       ? [
           {
             path: "/account",
             label: session.user.role === "ADMIN" ? "Benutzer & Konto" : "Konto",
-            icon: PersonIcon,
           },
         ]
       : []),
   ];
-  const pluginPage = pages.data?.find(
-    (page) => path === `/plugins/${page.plugin}/${page.id}`,
-  );
+  const extensions = (pages.data ?? []).map((page) => ({
+    page,
+    path: `/plugins/${page.plugin}/${page.id}`,
+  }));
+  const pluginPage = extensions.find((item) => item.path === path)?.page;
   const active = navigation.find((item) => item.path === path);
   const waitingForPage =
     path.startsWith("/plugins/") && !pages.data && pages.loading;
@@ -678,41 +325,32 @@ function Workspace({
     pluginPage?.title ??
     active?.label ??
     (waitingForPage ? "Erweiterung wird geladen" : "Seite nicht gefunden");
-  const connectionKnown = Boolean(status.data) && !status.error;
-  const connected = connectionKnown && Boolean(status.data?.connected);
+  // The tab sits where the page sits in the navigation, like tabs in a register.
+  const order = [...navigation, ...extensions].map((item) => item.path);
+  const position =
+    Math.max(0, order.indexOf(path)) / Math.max(1, order.length - 1);
+  const connected = Boolean(status.data?.connected) && !status.error;
   const connectionLabel = status.error
     ? "Status unbekannt"
     : !status.data
       ? "Status wird geladen"
       : connected
         ? "Verbunden"
-        : "Getrennt";
+        : (states[status.data.state] ?? "Getrennt");
+  const musicPage = extensions.find(
+    (item) => item.page.plugin === "music" && item.page.id === "control",
+  );
   const sidebar = (
     <>
       <div className="sidebar-brand">
         <a href="#/" aria-label="Cerberus TS Übersicht">
           <Mark />
         </a>
-      </div>
-      <div className="server-chip">
-        <span className="status-dot" data-connected={connected} />
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium">
-            {status.data?.serverName ?? "TeamSpeak-Server"}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {status.error
-              ? "Statusabruf fehlgeschlagen"
-              : !status.data
-                ? "Status wird geladen"
-                : connected
-                  ? "Mit TeamSpeak verbunden"
-                  : "TeamSpeak ist getrennt"}
-          </p>
-        </div>
+        <p className="server-chip">
+          {status.data?.serverName ?? "TeamSpeak-Server"}
+        </p>
       </div>
       <nav aria-label="Hauptnavigation" className="sidebar-nav">
-        <p className="nav-label">Verwaltung</p>
         {navigation.map((item) => (
           <a
             key={item.path}
@@ -721,78 +359,97 @@ function Workspace({
             className={cn("nav-item", path === item.path && "nav-item-active")}
             aria-current={path === item.path ? "page" : undefined}
           >
-            <item.icon />
-            <span>{item.label}</span>
+            {item.label}
           </a>
         ))}
-        {Boolean(pages.data?.length) && (
+        {extensions.length > 0 && (
           <>
-            <p className="nav-label mt-7">Erweiterungen</p>
-            {pages.data!.map((page) => (
+            <p className="nav-label">Erweiterungen</p>
+            {extensions.map((item) => (
               <a
-                key={`${page.plugin}/${page.id}`}
-                href={`#/plugins/${page.plugin}/${page.id}`}
+                key={item.path}
+                href={`#${item.path}`}
                 onClick={() => setMenuOpen(false)}
                 className={cn(
                   "nav-item",
-                  pluginPage === page && "nav-item-active",
+                  path === item.path && "nav-item-active",
                 )}
-                aria-current={pluginPage === page ? "page" : undefined}
+                aria-current={path === item.path ? "page" : undefined}
               >
-                <MixerHorizontalIcon />
-                <span className="truncate">{page.title}</span>
+                <span className="truncate">{item.page.title}</span>
               </a>
             ))}
           </>
         )}
       </nav>
       <div className="sidebar-bottom">
-        <Separator />
-        <div className="mt-5 flex items-center gap-3">
-          <span className="admin-avatar">CL</span>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium truncate">
-              {session?.user.username ?? "API-Zugang"}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {session ? roleName(session.user.role) : "Cerberus Labs"}
-            </p>
-          </div>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Vom Webinterface abmelden"
-                onClick={onLogout}
-              >
-                <ExitIcon />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Abmelden</TooltipContent>
-          </Tooltip>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-bold">
+            {session?.user.username ?? "API-Zugang"}
+          </p>
+          <p className="truncate text-sm">
+            {session ? roleName(session.user.role) : "Mit Token angemeldet"}
+          </p>
         </div>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Vom Webinterface abmelden"
+              onClick={onLogout}
+            >
+              <ExitIcon />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Abmelden</TooltipContent>
+        </Tooltip>
       </div>
     </>
   );
+  const tools = (
+    <div className="sheet-tools">
+      <span className="connection-label">
+        <span className="status-dot" data-connected={connected} />
+        {connectionLabel}
+      </span>
+      <Button
+        variant="outline"
+        aria-label="Daten aktualisieren"
+        onClick={() => setRefresh((value) => value + 1)}
+        disabled={status.loading}
+      >
+        <ReloadIcon />
+        Aktualisieren
+      </Button>
+    </div>
+  );
   return (
     <div className="app-shell">
-      <a className="skip-link" href="#main">
+      <Bands />
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(event) => {
+          // The hash is the router's address; jumping must not change the page.
+          event.preventDefault();
+          document.getElementById("main")?.focus();
+        }}
+      >
         Zum Inhalt
       </a>
       <aside className="desktop-sidebar">{sidebar}</aside>
       <div className="app-content">
         <header className="app-topbar">
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="mobile-brand">
             <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
               <SheetTrigger asChild>
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="lg:hidden"
                   aria-label="Navigation öffnen"
                 >
-                  <HamburgerMenuIcon />
+                  <HamburgerMenuIcon className="size-5" />
                 </Button>
               </SheetTrigger>
               <SheetContent
@@ -811,7 +468,7 @@ function Workspace({
                   }
                 }}
                 side="left"
-                className="w-[290px] gap-0 p-0"
+                className="mobile-drawer"
               >
                 <SheetHeader className="sr-only">
                   <SheetTitle>Navigation</SheetTitle>
@@ -821,132 +478,106 @@ function Workspace({
                 </div>
               </SheetContent>
             </Sheet>
-            <span className="truncate text-sm text-muted-foreground">
-              Server <span className="px-2 text-border">/</span>
-              <span className="text-foreground">{heading}</span>
-            </span>
+            <Mark />
           </div>
-          <div className="flex items-center gap-3">
-            <ThemeSelect />
-            <span className="connection-label">
-              <span className="status-dot" data-connected={connected} />
-              {connectionLabel}
-            </span>
-            <Badge variant="outline" className="hidden sm:inline-flex">
-              Cerberus TS 2.0
-            </Badge>
-          </div>
+          <ThemeSelect />
         </header>
-        <main id="main" className="workspace">
-          <div className="page-heading">
-            <div>
-              <p className="section-label">
-                {pluginPage
-                  ? pluginPage.pluginName
-                  : (status.data?.serverName ?? "Cerberus TS")}
-              </p>
-              <h1>
-                {heading === "Übersicht" ? "Dein Server im Überblick" : heading}
-              </h1>
-              <p className="mt-2 text-muted-foreground">
-                {pluginPage?.description ||
-                  (path === "/"
-                    ? "Verbindungen, Channels und Erweiterungen auf einen Blick."
-                    : path === "/clients"
-                      ? "Benutzer und Voice-Bots auf deinem TeamSpeak-Server."
-                      : path === "/channels"
-                        ? "Channels erstellen, bearbeiten, verschieben und Rechte verwalten."
-                        : path === "/groups"
-                          ? "Server- und Channelgruppen, Rechte und Zuweisungen verwalten."
-                          : path === "/account"
-                            ? "Dein Passwort und die Zugänge zur Weboberfläche."
-                            : path === "/plugins"
-                              ? "Die Erweiterungen deiner Cerberus-Instanz."
-                              : "Diese Seite ist nicht mehr registriert.")}
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              onClick={() => setRefresh((value) => value + 1)}
-              disabled={status.loading}
-            >
-              <ReloadIcon />
-              Daten aktualisieren
-            </Button>
-          </div>
-          {notice && (
-            <div
-              className={cn(
-                "notice",
-                notice.kind === "error" && "notice-error",
-              )}
-              role={notice.kind === "error" ? "alert" : "status"}
-            >
-              <CheckCircledIcon />
-              <span>{notice.text}</span>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Meldung schließen"
-                onClick={() => setNotice(undefined)}
+        <main id="main" tabIndex={-1}>
+          <Folder tab={<h1>{heading}</h1>} position={position}>
+            {path !== "/" && (
+              <div className="sheet-head">
+                <p className="sheet-lead">
+                  {pluginPage?.description ||
+                    descriptions[path] ||
+                    (waitingForPage
+                      ? ""
+                      : pluginPage
+                        ? `Erweiterung aus dem Plugin ${pluginPage.pluginName}.`
+                        : "Diese Seite ist nicht mehr registriert.")}
+                </p>
+                {tools}
+              </div>
+            )}
+            {notice && (
+              <div
+                className={cn(
+                  "notice",
+                  notice.kind === "error" && "notice-error",
+                )}
+                role={notice.kind === "error" ? "alert" : "status"}
               >
-                <Cross2Icon />
-              </Button>
-            </div>
-          )}
-          <InlineError message={status.error} retry={status.retry} />
-          {path === "/account" && session ? (
-            <WebAccountsPage
-              key={refresh}
-              session={session}
-              onSession={onSession}
-              onExpired={onExpired}
-            />
-          ) : pluginPage ? (
-            <PluginView
-              page={pluginPage}
-              canAdminister={!session || session.user.role === "ADMIN"}
-              api={api}
-              notify={notify}
-              refresh={refresh}
-            />
-          ) : waitingForPage ? (
-            <LoadingRows />
-          ) : path === "/" ? (
-            <Overview
-              api={api}
-              refresh={refresh}
-              status={status.data}
-              statusError={status.error}
-              pages={pages.data ?? []}
-            />
-          ) : path === "/clients" ? (
-            <ClientsPage api={api} refresh={refresh} />
-          ) : path === "/channels" ? (
-            <ChannelsPage api={api} refresh={refresh} />
-          ) : path === "/groups" ? (
-            <GroupsPage api={api} refresh={refresh} />
-          ) : path === "/plugins" ? (
-            <PluginsPage
-              api={api}
-              refresh={refresh}
-              pages={pages.data ?? []}
-              onChanged={pages.retry}
-            />
-          ) : (
-            <Empty title="Seite nicht gefunden">
-              Wähle eine Seite in der Navigation.
-            </Empty>
-          )}
-          <InlineError message={pages.error} retry={pages.retry} />
-          <footer className="workspace-footer">
-            <span>Cerberus Labs</span>
-            <span>
-              {status.updated
-                ? `Status abgerufen um ${status.updated.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
-                : "Status wird abgerufen"}
-            </span>
-          </footer>
+                <span>{notice.text}</span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Meldung schließen"
+                  onClick={() => setNotice(undefined)}
+                >
+                  <Cross2Icon />
+                </Button>
+              </div>
+            )}
+            {path !== "/" && (
+              <InlineError message={status.error} retry={status.retry} />
+            )}
+            {path === "/account" && session ? (
+              <WebAccountsPage
+                key={refresh}
+                session={session}
+                onSession={onSession}
+                onExpired={onExpired}
+              />
+            ) : pluginPage ? (
+              <PluginView
+                page={pluginPage}
+                canAdminister={!session || session.user.role === "ADMIN"}
+                api={api}
+                notify={notify}
+                refresh={refresh}
+              />
+            ) : waitingForPage ? (
+              <LoadingRows />
+            ) : path === "/" ? (
+              <Overview
+                api={api}
+                refresh={refresh}
+                status={status.data}
+                statusError={status.error}
+                onRetryStatus={status.retry}
+                tools={tools}
+                musicPage={musicPage && `#${musicPage.path}`}
+                canControlMusic={
+                  Boolean(musicPage) && session?.user.role !== "VIEWER"
+                }
+              />
+            ) : path === "/clients" ? (
+              <ClientsPage api={api} refresh={refresh} />
+            ) : path === "/channels" ? (
+              <ChannelsPage api={api} refresh={refresh} />
+            ) : path === "/groups" ? (
+              <GroupsPage api={api} refresh={refresh} />
+            ) : path === "/plugins" ? (
+              <PluginsPage
+                api={api}
+                refresh={refresh}
+                pages={pages.data ?? []}
+                onChanged={pages.retry}
+              />
+            ) : (
+              <Empty title="Seite nicht gefunden">
+                Wähle eine Seite in der Navigation.
+              </Empty>
+            )}
+            <InlineError message={pages.error} retry={pages.retry} />
+            <footer className="workspace-footer">
+              <span>Cerberus TS 2.0</span>
+              <span>
+                {status.updated
+                  ? `Status abgerufen um ${status.updated.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+                  : "Status wird abgerufen"}
+              </span>
+            </footer>
+          </Folder>
         </main>
       </div>
     </div>
@@ -1016,7 +647,9 @@ export default function App() {
     <TooltipProvider>
       {checking ? (
         <div className="auth-restoring" role="status">
-          Anmeldung wird geprüft …
+          <Bands />
+          <Mark />
+          <span className="sr-only">Anmeldung wird geprüft …</span>
         </div>
       ) : auth ? (
         <>
@@ -1035,7 +668,6 @@ export default function App() {
         </>
       ) : (
         <AuthPage
-          brand={<Mark />}
           status={status}
           onSession={setAuth}
           onToken={tokenLogin}

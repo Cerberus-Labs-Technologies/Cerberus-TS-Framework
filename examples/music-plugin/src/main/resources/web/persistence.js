@@ -1,7 +1,7 @@
 /** Shared audio/video profile controls. Polling never overwrites unsaved edits. */
 export function mountPersistence(root, prefix, write, action) {
   const create = root.querySelector(`#${prefix}-create`);
-  const fields = () => `<label>Lebensdauer<select name="permanent"><option value="false">Temporär · bis zum Neustart</option><option value="true">Permanent · automatisch starten</option></select></label><label>Startquelle <span class="music-muted">(optional)</span><input name="startSource" maxlength="8192" placeholder="YouTube-Link, Radio-URL oder Dateiname" autocomplete="off"></label><small>Permanente Bots verbinden sich beim Framework-Start im gespeicherten Channel und spielen diese Quelle. Ohne Quelle verbinden sie sich ohne Wiedergabe. Channel und Lautstärke werden bei Änderungen mitgespeichert.</small>`;
+  const fields = () => `<label>Lebensdauer<select name="permanent"><option value="false">Temporär, bis zum Neustart</option><option value="true">Permanent, startet automatisch</option></select></label><label>Startquelle <span class="music-muted">(optional)</span><input name="startSource" maxlength="8192" placeholder="YouTube-Link, Radio-URL oder Dateiname" autocomplete="off"></label><small>Permanente Bots verbinden sich beim Framework-Start im gespeicherten Channel und spielen diese Quelle. Ohne Quelle verbinden sie sich ohne Wiedergabe. Channel und Lautstärke werden bei Änderungen mitgespeichert.</small>`;
   const creation = document.createElement('div'); creation.className = 'music-form'; creation.innerHTML = fields();
   create.insertBefore(creation, create.querySelector('button'));
   const connection = root.querySelector(`#${prefix}-connection`);

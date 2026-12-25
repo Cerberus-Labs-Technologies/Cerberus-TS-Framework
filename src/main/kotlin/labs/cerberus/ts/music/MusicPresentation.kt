@@ -45,15 +45,18 @@ internal object MusicArtwork {
             graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
             val cover = if (fetchArtwork) snapshot.track?.artworkUrl?.let { runCatching { fetch(it) }.getOrNull() } else null
-            graphics.color = Color(17, 24, 39); graphics.fillRect(0, 0, 300, 300)
+            // Light text on a darkened cover, black text on the gold sleeve that stands in for a missing one.
+            val ink = Color(29, 29, 27)
+            val accent = if (cover != null) Color(239, 199, 95) else ink
+            graphics.color = Color(223, 172, 52); graphics.fillRect(0, 0, 300, 300)
             if (cover != null) {
                 val side = minOf(cover.width, cover.height)
                 graphics.drawImage(cover, 0, 0, 300, 300, (cover.width - side) / 2, (cover.height - side) / 2,
                     (cover.width + side) / 2, (cover.height + side) / 2, null)
                 graphics.color = Color(0, 0, 0, 190); graphics.fillRect(0, 130, 300, 170)
             } else {
-                graphics.color = Color(16, 185, 129); graphics.fillRoundRect(22, 24, 256, 7, 7, 7)
-                graphics.font = Font(Font.SANS_SERIF, Font.BOLD, 15); graphics.color = Color(167, 243, 208)
+                graphics.color = ink; graphics.fillRoundRect(22, 24, 256, 7, 7, 7)
+                graphics.font = Font(Font.SANS_SERIF, Font.BOLD, 15); graphics.color = accent
                 graphics.drawString("CERBERUS MUSIC", 22, 61)
             }
             val state = when (snapshot.phase) {
@@ -61,11 +64,11 @@ internal object MusicArtwork {
                 MusicPhase.PAUSED -> "PAUSIERT"; MusicPhase.ERROR -> "FEHLER"
             }
             if (cover != null) { graphics.color = Color(0, 0, 0, 190); graphics.fillRoundRect(16, 18, 115, 25, 8, 8) }
-            graphics.font = Font(Font.SANS_SERIF, Font.BOLD, 12); graphics.color = Color(167, 243, 208)
+            graphics.font = Font(Font.SANS_SERIF, Font.BOLD, 12); graphics.color = accent
             graphics.drawString(state, 22, if (cover != null) 35 else 91)
-            graphics.font = Font(Font.SANS_SERIF, Font.BOLD, 13); graphics.color = Color(167, 243, 208)
+            graphics.font = Font(Font.SANS_SERIF, Font.BOLD, 13); graphics.color = accent
             graphics.drawString(snapshot.track?.station?.take(26) ?: state, 22, 157)
-            graphics.font = Font(Font.SANS_SERIF, Font.BOLD, 23); graphics.color = Color.WHITE
+            graphics.font = Font(Font.SANS_SERIF, Font.BOLD, 23); graphics.color = if (cover != null) Color.WHITE else ink
             val title = snapshot.track?.title ?: "Cerberus Music"
             val words = title.replace(Regex("\\s+"), " ").trim().split(' ')
             val lines = mutableListOf<String>(); var line = ""
@@ -79,7 +82,7 @@ internal object MusicArtwork {
                 while (graphics.fontMetrics.stringWidth(fit) > 256 && fit.length > 1) fit = fit.dropLast(1)
                 graphics.drawString(fit, 22, 189 + index * 27)
             }
-            graphics.font = Font(Font.SANS_SERIF, Font.PLAIN, 13); graphics.color = Color(209, 213, 219)
+            graphics.font = Font(Font.SANS_SERIF, Font.PLAIN, 13); graphics.color = if (cover != null) Color(209, 213, 219) else ink
             graphics.drawString((snapshot.track?.artist ?: "Cerberus Labs").take(37), 22, 282)
         } finally { graphics.dispose() }
         return ByteArrayOutputStream().use { output ->

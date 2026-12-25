@@ -52,12 +52,11 @@ async function check(name, action) {
 }
 async function login(token = metadata.admin) {
   await page.locator(".auth-legacy > summary").waitFor();
-  if (await page.locator(".auth-legacy:not([open]) > summary").isVisible()) await page.locator(".auth-legacy > summary").click();
+  if (await page.locator(".auth-legacy:not([open]) > summary").isVisible())
+    await page.locator(".auth-legacy > summary").click();
   await page.getByLabel("Zugriffstoken", { exact: true }).fill(token);
   await page.getByRole("button", { name: "Mit Token anmelden" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Dein Server im Überblick",
-  );
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Übersicht");
 }
 async function navigate(name) {
   if (
@@ -91,7 +90,13 @@ try {
     const token = page.getByLabel("Zugriffstoken", { exact: true });
     await token.focus();
     await expect(token).toBeFocused();
-    assert.deepEqual(await token.evaluate(element => ({width:getComputedStyle(element).outlineWidth,style:getComputedStyle(element).outlineStyle})),{width:"2px",style:"solid"});
+    assert.deepEqual(
+      await token.evaluate((element) => ({
+        width: getComputedStyle(element).outlineWidth,
+        style: getComputedStyle(element).outlineStyle,
+      })),
+      { width: "2px", style: "solid" },
+    );
     await page.getByRole("button", { name: "Mit Token anmelden" }).click();
     await expect(token).toBeFocused();
     await token.fill("invalid-token");
@@ -146,9 +151,12 @@ try {
       await page.locator(".channel-name").first().click();
       await expect(
         page.locator(".panel").filter({
-          has: page.getByRole("heading", { name: "Channel-Details" }),
+          has: page.getByRole("heading", {
+            name: channels[0].name,
+            exact: true,
+          }),
         }),
-      ).toContainText(channels[0].name);
+      ).toContainText(`ID ${channels[0].id}`);
     }
   });
   for (const [width, height] of [
@@ -163,7 +171,7 @@ try {
       await page.setViewportSize({ width, height });
       await navigate("Übersicht");
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-        "Dein Server im Überblick",
+        "Übersicht",
       );
       assert.ok(
         await page.evaluate(
@@ -189,6 +197,26 @@ try {
       }
     });
   }
+  await check("every page opens at its top on a phone", async () => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    const top = () => expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+    const scrollDown = async () => {
+      await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+      assert.ok(await page.evaluate(() => scrollY > 0), "page must scroll");
+    };
+    await scrollDown();
+    await navigate("Channels");
+    await top();
+    await navigate("Übersicht");
+    await page
+      .getByRole("button", { name: "Navigation öffnen", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Vom Webinterface abmelden" })
+      .click();
+    await login();
+    await top();
+  });
   await page.setViewportSize({ width: 1440, height: 900 });
   await check(
     "status fetch failure is shown and retry restores data",
@@ -199,21 +227,34 @@ try {
         "Status unbekannt",
       );
       await expect(page.getByRole("alert")).toContainText("nicht erreichbar");
-      await expect(
-        page
-          .locator(".panel")
-          .filter({
-            has: page.getByRole("heading", { name: "Verbindung", exact: true }),
-          }),
-      ).toContainText("Status unbekannt");
+      // The state appears once, and no outdated count is left standing as current.
+      await expect(page.getByText("Status unbekannt")).toHaveCount(1);
+      await expect(page.locator(".headline")).toHaveText(
+        "Keine aktuellen Daten",
+      );
       await page.unroute("**/api/web/status");
       await page
         .getByRole("button", { name: "Abruf wiederholen" })
         .first()
         .click();
       await expect(page.locator(".connection-label")).toHaveText("Verbunden");
+      const [status, clients] = await Promise.all([
+        api("/api/web/status"),
+        api("/api/web/clients"),
+      ]);
+      await expect(page.locator(".headline")).toHaveText(
+        `${clients.length} von ${status.maxClients} online`,
+      );
     },
   );
+  await check("skip link reaches the content and keeps the page", async () => {
+    await navigate("Clients");
+    await page.locator(".skip-link").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#main")).toBeFocused();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Clients");
+    await navigate("Übersicht");
+  });
   if (metadata.mode === "fixture") {
     await check(
       "welcome plugin writes through its real protected API and shared refresh remounts it",
@@ -342,7 +383,9 @@ try {
     );
     await page.reload();
     await expect(
-      page.getByRole("heading", { name: /Admin-Konto einrichten|Am Bot anmelden/ }),
+      page.getByRole("heading", {
+        name: /Admin-Konto einrichten|Am Bot anmelden/,
+      }),
     ).toBeVisible();
   });
   await check(

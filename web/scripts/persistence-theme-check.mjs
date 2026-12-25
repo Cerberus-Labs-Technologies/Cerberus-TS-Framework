@@ -101,7 +101,7 @@ try {
  });
  await check('Theme applies to plugin management and server editors and switches back to light',async()=>{
   await page.setViewportSize({width:1440,height:1100});await nav('Plugins');
-  assert.equal(await page.locator('.panel').first().evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(25, 33, 46)');
+  await expect(page.locator('.folder-sheet')).toHaveCSS('background-color','rgb(45, 45, 42)');
   await screenshot(`${shots}/plugins-dark.png`);
   await nav('Channels');await screenshot(`${shots}/channels-dark.png`);
   await page.getByLabel('Farbschema',{exact:true}).selectOption('light');await expect(page.locator('html')).not.toHaveClass('dark');
