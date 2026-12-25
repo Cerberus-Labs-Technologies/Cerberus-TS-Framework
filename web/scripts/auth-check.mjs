@@ -267,6 +267,27 @@ try {
       await page.close();
     },
   );
+  await check("Moderation is offered to administrators only", async () => {
+    await expect(
+      admin.getByRole("link", { name: "Moderation", exact: true }),
+    ).toHaveCount(1);
+    await expect(
+      guest.getByRole("link", { name: "Moderation", exact: true }),
+    ).toHaveCount(0);
+    await nav(guest, "Clients");
+    await expect(
+      guest.getByRole("cell", { name: "UI-Testnutzer" }),
+    ).toBeVisible();
+    await expect(guest.getByRole("button", { name: /verwalten$/ })).toHaveCount(
+      0,
+    );
+    for (const path of ["/api/web/bans", "/api/web/audit"])
+      assert.equal((await guest.request.get(base + path)).status(), 403);
+    await guest.goto(base + "/#/moderation");
+    await expect(guest.getByRole("heading", { level: 1 })).toHaveText(
+      "Seite nicht gefunden",
+    );
+  });
   await check(
     "Account and registration forms fit mobile tablet and desktop in both themes",
     async () => {
@@ -340,6 +361,14 @@ try {
       (await guest.request.get(base + "/api/auth/session")).status(),
       401,
     );
+  });
+  await check("The change log names the account behind a change", async () => {
+    await nav(admin, "Moderation");
+    await admin.getByRole("button", { name: "Protokoll", exact: true }).click();
+    const latest = admin.getByRole("row").nth(1);
+    await expect(latest).toContainText("Web-Konto geändert");
+    await expect(latest).toContainText("Listener, Rolle");
+    await expect(latest.getByRole("cell").nth(1)).toHaveText("Owner");
   });
   await check(
     "Logout clears the session and a reload stays logged out",

@@ -10,7 +10,9 @@ class WebControlApi(private val bot: CerberusBot, rest: RestService) : AutoClose
     private val scope = ResourceScope()
     init {
         scope.own(rest.registerController(Controller()))
+        scope.own(WebAudit(bot.config.dataDirectory.resolve("web/audit.jsonl"), rest))
         scope.own(WebAdministrationApi(bot.server, rest))
+        scope.own(WebModerationApi(bot.server, rest))
         scope.own(WebPluginApi(bot.plugins, rest))
         scope.own(WebMusicApi(bot.music, rest))
     }

@@ -640,6 +640,10 @@
   color: var(--success-ink);
   font-weight: 600;
 }
+.notice-done {
+  flex-wrap: wrap;
+  padding: 14px 18px;
+}
 .notice > span {
   flex: 1;
   min-width: 0;
@@ -843,6 +847,30 @@
   min-width: 0;
   font-weight: 700;
 }
+.row-action {
+  text-align: right;
+}
+.client-details {
+  margin-bottom: 20px;
+}
+.audit-unclear {
+  display: block;
+  color: var(--danger-ink);
+}
+[data-slot="table-row"][data-state="selected"],
+[data-slot="table-row"][data-state="selected"]:hover {
+  background: var(--selection);
+  color: var(--selection-ink);
+}
+[data-state="selected"] [data-slot="button"] {
+  border-color: var(--selection-ink);
+  background: none;
+  color: var(--selection-ink);
+}
+[data-state="selected"] .client-initial {
+  background: var(--ink);
+  color: var(--gold);
+}
 
 /* ---------- Editors: drafts stay mounted while lists poll ---------- */
 .admin-page {
@@ -855,6 +883,12 @@
   grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.3fr);
   gap: 32px 48px;
   align-items: start;
+}
+.clients-layout {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.clients-layout .segment {
+  padding-inline: 14px;
 }
 .admin-layout > * {
   min-width: 0;
@@ -1456,37 +1490,50 @@ input[type="checkbox"] {
     padding: 28px 24px;
   }
   /* Clients read as entries instead of a table that scrolls sideways. */
-  .clients-table [data-slot="table-header"] {
+  .stacked-table [data-slot="table-header"] {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .clients-table,
-  .clients-table [data-slot="table-body"],
-  .clients-table [data-slot="table-row"],
-  .clients-table [data-slot="table-cell"] {
+  .stacked-table,
+  .stacked-table [data-slot="table-body"],
+  .stacked-table [data-slot="table-row"],
+  .stacked-table [data-slot="table-cell"] {
     display: block;
     width: 100%;
   }
-  .clients-table [data-slot="table-row"] {
-    padding: 14px 0;
+  .stacked-table [data-slot="table-row"] {
+    padding: 14px 12px;
   }
-  .clients-table [data-slot="table-cell"] {
+  .stacked-table [data-slot="table-cell"] {
     height: auto;
     padding: 2px 0;
     text-align: left;
   }
-  .clients-table [data-label] {
+  .stacked-table [data-label] {
     display: flex;
     justify-content: space-between;
     gap: 20px;
+  }
+  .clients-table [data-label],
+  .clients-table .row-action {
     padding-left: 42px;
   }
-  .clients-table [data-label]::before {
+  .stacked-table [data-slot="table-cell"].row-action {
+    padding-top: 10px;
+  }
+  .stacked-table [data-label]::before {
     content: attr(data-label);
+    flex-shrink: 0;
     color: var(--muted-ink);
+  }
+  .stacked-table [data-label] > span {
+    text-align: right;
+  }
+  .stacked-table [data-state="selected"] [data-label]::before {
+    color: inherit;
   }
 }
 @media (max-width: 640px) {
@@ -1506,6 +1553,17 @@ input[type="checkbox"] {
   .segment {
     flex: 1 1 auto;
     padding: 8px 12px;
+  }
+  .admin-page > .segments {
+    justify-self: stretch;
+  }
+  .clients-layout .segments {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .clients-layout .admin-actions > * {
+    flex: 1 1 100%;
   }
   .admin-list-item {
     flex-direction: column;

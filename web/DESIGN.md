@@ -40,7 +40,8 @@ Alle Werte stehen in [`src/index.css`](src/index.css). Plugin-Seiten verwenden d
 
 - **Anmeldung:** eine Karteikarte vor großen Bändern. Der Reiter trägt Zeichen und Name.
 - **Übersicht:** „N von M online“, darunter wer in welchem Channel ist. Daneben die laufende Musik mit Pause und Nächster Titel, darunter Serverangaben oder der ausgewählte Channel.
-- **Clients:** Suche und Tabelle; auf dem Telefon einzelne Einträge statt einer seitlich scrollenden Tabelle.
+- **Clients:** Suche und Tabelle; auf dem Telefon einzelne Einträge statt einer seitlich scrollenden Tabelle. „Verwalten“ öffnet rechts den Editor mit Anstupsen, Verschieben, Kicken und Bannen, von mild nach streng. Servergruppen und Client-ID wandern dann aus der Tabelle in den Editor.
+- **Moderation:** Bannliste und Protokoll als zwei Bereiche, beide mit Suche. Was zusammen gebannt wurde, steht in einer Zeile.
 - **Channels und Gruppen:** Liste links, Editor rechts. Der Editor ist in Bereiche geteilt (Allgemein, Position, Rechte; bei Gruppen Allgemein, Rechte, Mitglieder oder Zuweisungen). Beim Wechsel des Bereichs bleiben Entwürfe erhalten. Löschen liegt in einem aufklappbaren Bereich mit benannten Folgen.
 - **Plugins:** zuerst die installierten Plugins, daneben das Hochladen.
 - **Musik und Video:** Bots links, rechts die schwarze Bühne mit Titel, Cover und Steuerung, darunter Quelle und Warteschlange.

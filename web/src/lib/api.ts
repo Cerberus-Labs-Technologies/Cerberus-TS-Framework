@@ -63,6 +63,8 @@ export type Status = {
 }
 export type Client = { id: number; channelId: number; databaseId: number | null; uniqueId: string | null; nickname: string; serverGroups: number[] }
 export type Channel = { id: number; parentId: number; name: string; order: number | null; clients: number | null }
+export type Ban = { id: number; uniqueId: string | null; ip: string | null; name: string | null; myTeamSpeakId: string | null; nickname: string | null; reason: string; invoker: string | null; createdAt: number | null; seconds: number }
+export type AuditEntry = { time: number; actor: string; action: string; detail: string | null; confirmed: boolean }
 export type Plugin = {
   id: string; name: string; version: string; description: string; authors: string[]
   filename: string; enabled: boolean; loaded: boolean; state: string

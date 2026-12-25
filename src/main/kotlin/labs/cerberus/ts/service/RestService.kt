@@ -17,6 +17,10 @@ data class RestRequest @JvmOverloads constructor(val method: String, val path: S
     internal var remoteAddress: String = "unknown"
     internal var secureTransport: Boolean = false
     internal var sessionBearer: String? = null
+    /** Web account behind this request, for the change log. */
+    internal var actor: String? = null
+    /** What a handler changed, in words. Must not contain secrets. */
+    internal var auditDetail: String? = null
     val queryParameters: Map<String, List<String>> by lazy {
         try {
             query?.takeIf(String::isNotEmpty)?.split('&')?.groupBy({ URLDecoder.decode(it.substringBefore('='), Charsets.UTF_8) },
@@ -62,6 +66,13 @@ class RestService(private val tokens: TokenService, database: DatabaseService? =
         check(sessionAuthentication == null && !closed)
         sessionAuthentication = authenticate
         return AutoCloseable { synchronized(this) { if (sessionAuthentication === authenticate) sessionAuthentication = null } }
+    }
+    @Volatile private var writeObserver: ((request: RestRequest, route: String, status: Int) -> Unit)? = null
+    /** One place that sees every completed write, so that a new endpoint cannot be forgotten. */
+    @Synchronized internal fun observeWrites(observer: (request: RestRequest, route: String, status: Int) -> Unit): AutoCloseable {
+        check(writeObserver == null && !closed)
+        writeObserver = observer
+        return AutoCloseable { synchronized(this) { if (writeObserver === observer) writeObserver = null } }
     }
     val port: Int? get() = http?.address?.port
 
@@ -118,6 +129,7 @@ class RestService(private val tokens: TokenService, database: DatabaseService? =
                     it.remoteAddress = exchange.remoteAddress.address.hostAddress
                     it.secureTransport = exchange is com.sun.net.httpserver.HttpsExchange
                 }
+                var handled: RestRequest? = null
                 val response = try {
                     when {
                         !accepted -> RestResponse(503, mapOf("error" to "Busy"))
@@ -131,11 +143,13 @@ class RestService(private val tokens: TokenService, database: DatabaseService? =
                             else route.action(request.copy(body = body, headers = request.headers +
                                 (request.sessionBearer?.let { mapOf("authorization" to listOf("Bearer $it")) } ?: emptyMap())).also {
                                 it.remoteAddress = request.remoteAddress; it.secureTransport = request.secureTransport
+                                it.actor = request.actor; handled = it
                             })
                         }
                     }
                 } catch (e: RestException) { RestResponse(e.status, mapOf("error" to e.message)) }
                 catch (_: Exception) { RestResponse(500, mapOf("error" to "Internal server error")) }
+                if (request.method !in setOf("GET", "HEAD", "OPTIONS")) handled?.let { writeObserver?.invoke(it, route!!.path, response.status) }
                 val contentType = response.headers.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value ?: response.contentType
                 val bytes = when {
                     response.body is ByteArray -> response.body
@@ -159,8 +173,11 @@ class RestService(private val tokens: TokenService, database: DatabaseService? =
 
     private fun authorized(request: RestRequest): Boolean {
         val bearer = request.headers["authorization"]
-        if (bearer != null) return bearer.size == 1 && bearer.single().startsWith("Bearer ") &&
-            tokens.verify(bearer.single().removePrefix("Bearer "), request.method, request.path)
+        if (bearer != null) {
+            request.actor = "API-Token"
+            return bearer.size == 1 && bearer.single().startsWith("Bearer ") &&
+                tokens.verify(bearer.single().removePrefix("Bearer "), request.method, request.path)
+        }
         return sessionAuthentication?.invoke(request) == true
     }
 

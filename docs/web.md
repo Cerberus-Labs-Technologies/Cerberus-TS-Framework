@@ -16,9 +16,9 @@ Weitere Nutzer können **Noch kein Konto? Registrieren** auswählen. Neue Konten
 
 | Rolle | Rechte |
 | --- | --- |
-| Administrator | Server, Gruppen, Plugins, Musik-/Videobots und Web-Benutzer verwalten |
-| Musiksteuerung | Web-/Plugin-Daten lesen und die Audio-/Videobots des Musik-Plugins vollständig steuern; keine Server-, Plugin- oder Benutzerverwaltung |
-| Lesen | Ausschließlich GET-/HEAD-Aufrufe der Web-/Plugin-APIs; keine Schreibaktionen oder neue Video-Vorschau-Sitzungen |
+| Administrator | Server, Gruppen, Plugins, Musik-/Videobots und Web-Benutzer verwalten, Clients moderieren, Bannliste und Protokoll einsehen |
+| Musiksteuerung | Web-/Plugin-Daten ohne Bannliste und Protokoll lesen und die Audio-/Videobots des Musik-Plugins vollständig steuern; keine Server-, Plugin- oder Benutzerverwaltung |
+| Lesen | Ausschließlich GET-/HEAD-Aufrufe der Web-/Plugin-APIs, ohne Bannliste und Protokoll; keine Schreibaktionen oder neue Video-Vorschau-Sitzungen |
 
 Rechteänderungen, Deaktivierung und Löschung widerrufen alle Sitzungen des betroffenen Kontos. Der letzte aktive Administrator kann weder entfernt noch herabgestuft werden. Jeder aktive Nutzer kann unter **Konto** sein eigenes Passwort ändern; dabei werden alle alten Sitzungen beendet und die aktuelle durch eine neue ersetzt. Eine vergessene Anmeldung lässt sich in der lokalen Konsole mit **`web-reset-password <Benutzername>`** zurücksetzen. Das neue Passwort wird nur dort ausgegeben; anschließend kann es im Webinterface geändert werden.
 
@@ -87,6 +87,37 @@ Channel-Einstellungen: `name`, `topic`, `description`, `lifetime` (`permanent`, 
 `maxClients`, `codec`, `codecQuality`, `neededTalkPower`, `newPassword`.
 Gruppen-Erstellung: `name`, optional `copyFrom`; Kopien erzeugen ausschließlich neue normale Gruppen.
 Es gibt keinen freien Query-Befehl oder allgemeine Parameterweiterleitung in dieser API.
+
+## Clients moderieren
+
+Unter **Clients** öffnet **Verwalten** den Bereich für eine Person. Nur Administratoren sehen den Knopf.
+
+- **Anstupsen:** Nachricht bis 100 Zeichen, erscheint als Fenster im TeamSpeak-Client.
+- **Verschieben:** in einen anderen Channel. Ob passwortgeschützte Channels gehen, hängt von den Rechten der Query-Verbindung ab.
+- **Kicken:** aus dem Channel in den Standard-Channel oder vom Server.
+- **Bannen:** für 10 Minuten bis 30 Tage oder dauerhaft. Gesperrt wird immer die TeamSpeak-Identität. **Auch die IP-Adresse sperren** erschwert eine neue Identität, trifft aber jeden unter dieser Adresse. Sind dort gerade weitere Clients oder der Bot selbst verbunden, lehnt die API die IP-Sperre ab und nennt sie.
+
+Gründe dürfen 80 Zeichen haben; längere kürzt TeamSpeak ohne Hinweis, deshalb weist die API sie ab. Hat die Person den Server verlassen, bleibt der Bereich offen und bannt weiterhin über die Identität.
+
+**Moderation** enthält die Bannliste und das Protokoll. Ein Bann mit IP-Sperre besteht auf dem Server aus zwei Regeln. Die Liste zeigt sie als einen Eintrag und **Aufheben** entfernt beide, denn eine übrig gebliebene Regel sperrt weiter.
+
+Das **Protokoll** nennt zu jeder Änderung im Webinterface Zeitpunkt, Web-Konto, Aktion und Ziel: Moderation, Channels, Gruppen, Rechte, Plugins, Bot-Limit und Web-Konten. Zugriffe mit einem API-Token stehen als `API-Token` darin. Abgelehnte Aktionen, Anmeldungen, Registrierungen, Änderungen am eigenen Passwort und die Steuerung der Musik- und Videobots fehlen; ebenso Änderungen, die am Webinterface vorbei im TeamSpeak-Client erfolgen. Antwortet der Server nicht, erhält der Eintrag den Hinweis, das Ergebnis zu prüfen. Passwörter und Tokens werden nicht gespeichert, Anstupsnachrichten und Gründe schon. Es bleiben die letzten 1000 Einträge erhalten, in `<data.directory>/web/audit.jsonl`, auf POSIX-Systemen mit Modus `0600`.
+
+| Methode | Pfad unter `/api/web` | Wirkung |
+| --- | --- | --- |
+| POST | `/clients/{id}/poke` | `uniqueId`, `message` |
+| POST | `/clients/{id}/move` | `uniqueId`, `channelId` |
+| POST | `/clients/{id}/kick` | `uniqueId`, `from` (`channel` oder `server`), optional `reason` |
+| GET | `/bans` | Bannregeln mit `id`, `uniqueId`, `ip`, `name`, `myTeamSpeakId`, `nickname`, `reason`, `invoker`, `createdAt`, `seconds` |
+| POST | `/bans` | `uniqueId`, `seconds` (0 = dauerhaft, sonst 60 bis 315360000), optional `reason`; mit `includeIp` zusätzlich `clientId` |
+| DELETE | `/bans/{id}` | Eine Regel aufheben |
+| GET | `/audit` | Protokoll, neueste zuerst: `time`, `actor`, `action`, `detail`, `confirmed` |
+
+TeamSpeak vergibt Client-IDs neu, sobald jemand geht. Deshalb verlangt jede Aktion die `uniqueId`: Gehört die ID inzwischen jemand anderem, antwortet die API mit HTTP 409 und tut nichts; ist sie frei, mit 404.
+
+Bannliste und Protokoll enthalten IP-Adressen und Namen und sind für die Rollen Lesen und Musiksteuerung gesperrt (HTTP 403). **API-Tokens richten sich allein nach ihrem Pfad:** Ein Token mit `GET /api/web/*` kann beides lesen.
+
+Die Query-Verbindung benötigt `i_client_poke_power`, `i_client_move_power`, `i_client_kick_from_channel_power`, `i_client_kick_from_server_power`, `i_client_ban_power`, `b_client_ban_create`, `i_client_ban_max_bantime`, `b_client_ban_list` und `b_client_ban_delete`, für IP-Sperren zusätzlich `b_client_remoteaddress_view`. `serveradmin` besitzt sie normalerweise.
 
 ## Seite aus einem Paper-artigen Plugin registrieren
 
@@ -174,6 +205,8 @@ Diese Funktionstests ersetzen weder visuelle Prüfung noch die Prüfung jeder k�
 `web/scripts/music-check.mjs <metadata.json> <report.json>` prüft zusätzlich die Musiksteuerung mit tatsächlicher lokaler WAV-Dekodierung, Bot-Lebenszyklus, Lesetoken, Polling und sechs Bildschirmbreiten. Dieser mutierende Test akzeptiert ausschließlich den Fixture-Modus. FFmpeg muss im PATH der Vorschau liegen.
 
 `web/scripts/administration-check.mjs <metadata.json> <report.json>` prüft Channel-/Gruppenformulare, Rechte, Zuweisungen, Speicherkonflikte, Lesetokens und sechs Bildschirmbreiten gegen das lokale Fixture. Der mutierende Prüfer lehnt den Live-Modus ab.
+
+`web/scripts/moderation-check.mjs <metadata.json> <report.json>` prüft Anstupsen, Verschieben, Kicken, Bannen, Bannliste, Protokoll, Lesetokens und sechs Bildschirmbreiten. Es verändert die Clients des Fixtures und braucht deshalb einen frisch gestarteten.
 
 Für einen ausdrücklich freigegebenen TS6-Testserver lässt sich der Probeaufruf aus `tools/WebAdministrationLive.java` reproduzieren:
 

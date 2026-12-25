@@ -56,10 +56,12 @@ class WebAuthApi(private val accounts: WebAccounts, rest: RestService) : AutoClo
             route(rest, "GET", "/users") { request -> admin(request); response(accounts.users()) }
             route(rest, "PUT", "/users/{id}") { request ->
                 admin(request); val body = body<Update>(request)
+                request.auditDetail = "${username(request)}, Rolle ${body.role}, Status ${body.status}"
                 response(accounts.update(request.pathParameters.getValue("id"), body.role, body.status))
             }
             route(rest, "DELETE", "/users/{id}") { request ->
-                admin(request); accounts.remove(request.pathParameters.getValue("id")); response(null, 204)
+                admin(request); request.auditDetail = username(request)
+                accounts.remove(request.pathParameters.getValue("id")); response(null, 204)
             }
         } catch (e: Throwable) { scope.close(); throw e }
     }
@@ -84,6 +86,7 @@ class WebAuthApi(private val accounts: WebAccounts, rest: RestService) : AutoClo
     }
     private fun requireSession(request: RestRequest): WebAccounts.Login {
         val login = cookieToken(request)?.let(accounts::session) ?: throw RestException(401, "Deine Sitzung ist abgelaufen. Bitte erneut anmelden.")
+        request.actor = login.user.username
         if (request.method !in setOf("GET", "HEAD", "OPTIONS")) {
             writeRequest(request, json = false)
             val supplied = header(request, "x-csrf-token") ?: ""
@@ -92,6 +95,7 @@ class WebAuthApi(private val accounts: WebAccounts, rest: RestService) : AutoClo
         }
         return login
     }
+    private fun username(request: RestRequest) = request.pathParameters.getValue("id").let { id -> accounts.users().find { it.id == id }?.username ?: id }
     private fun admin(request: RestRequest) {
         if (requireSession(request).user.role != WebAccounts.Role.ADMIN) throw RestException(403, "Nur Administratoren können Web-Konten verwalten.")
     }

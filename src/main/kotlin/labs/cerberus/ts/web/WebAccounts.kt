@@ -178,6 +178,7 @@ class WebAccounts(private val file: Path, publicUrl: String? = System.getenv("CE
     }
     fun allowed(user: User, method: String, path: String): Boolean {
         if (!path.startsWith("/api/web/") && !path.startsWith("/api/plugins/")) return false
+        if (user.role != Role.ADMIN && ADMIN_ONLY.any { path == it || path.startsWith("$it/") }) return false
         return when (user.role) {
             Role.ADMIN -> true
             Role.VIEWER -> method in setOf("GET", "HEAD")
@@ -197,6 +198,8 @@ class WebAccounts(private val file: Path, publicUrl: String? = System.getenv("CE
     }
     companion object {
         const val COOKIE = "cerberus_session"
+        /** Contain IP addresses and who did what, so even reading them needs an administrator. */
+        private val ADMIN_ONLY = listOf("/api/web/bans", "/api/web/audit")
         // Console selection can include its label, terminal colours, wrapped lines or invisible clipboard marks.
         // Preserve every meaningful character (including case, '-' and '_'); never extract a code from arbitrary text.
         private fun normalizeSetupCode(value: String): String? {

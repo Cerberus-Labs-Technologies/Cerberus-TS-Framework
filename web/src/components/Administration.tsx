@@ -44,19 +44,19 @@ type Member = {
   nickname: string | null;
   channelId: number | null;
 };
-const json = (method: string, body?: unknown, signal?: AbortSignal) => ({
+export const json = (method: string, body?: unknown, signal?: AbortSignal) => ({
   method,
   signal,
   ...(body === undefined ? {} : { body: JSON.stringify(body) }),
 });
-function ErrorBox({ message }: { message?: string }) {
+export function ErrorBox({ message }: { message?: string }) {
   return message ? (
     <p className="inline-error" role="alert">
       {message}
     </p>
   ) : null;
 }
-function useOperation() {
+export function useOperation() {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<string>(),
     [message, setMessage] = useState<string>();
@@ -112,7 +112,7 @@ function useOperation() {
   };
 }
 // Explicit label association excludes option/helper text from the accessible control name.
-function FormLabel({
+export function FormLabel({
   label,
   children,
   help,
@@ -190,7 +190,7 @@ function DeleteAction({
   );
 }
 /** Sections stay mounted, so switching between them never discards a draft. */
-function EditorSections({
+export function EditorSections({
   label,
   value,
   onChange,
