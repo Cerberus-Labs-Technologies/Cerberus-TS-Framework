@@ -8,7 +8,7 @@ import java.security.MessageDigest
 import java.util.concurrent.locks.ReentrantLock
 
 /** Explicit administration operations. Authorization remains bound to bearer method/path scopes and Query rights. */
-class WebAdministrationApi(private val server: TeamSpeakServer, rest: RestService) : AutoCloseable {
+class WebAdministrationApi(server: TeamSpeakServer, rest: RestService) : TeamSpeakWebApi(server), AutoCloseable {
     private val registration = rest.registerController(Controller())
     private val writes = ReentrantLock()
     data class ChannelInput(val name: String? = null, val topic: String? = null, val description: String? = null,
@@ -32,7 +32,6 @@ class WebAdministrationApi(private val server: TeamSpeakServer, rest: RestServic
         "channel-group" -> groupKind("channel")
         else -> throw RestException(404, "Unbekannter Rechtetyp.")
     }
-    private fun positive(id: Int) { if (id <= 0) throw RestException(400, "Eine positive ID ist erforderlich.") }
     private fun name(value: String, max: Int) {
         if (value.isBlank() || value.length > max || value.any(Char::isISOControl))
             throw RestException(400, "Name: 1 bis $max Zeichen ohne Steuerzeichen.")
@@ -41,22 +40,10 @@ class WebAdministrationApi(private val server: TeamSpeakServer, rest: RestServic
         if (value.toByteArray(Charsets.UTF_8).size > max || value.any { it.isISOControl() && !(multiline && it in "\n\r\t") })
             throw RestException(400, "Text ist zu lang oder enthält ungültige Steuerzeichen.")
     }
-    private fun <T> query(action: () -> T): T {
-        if (!server.isConnected) throw RestException(503, "Die TeamSpeak-Verbindung ist unterbrochen.")
-        try { return action() }
-        catch (e: QueryException) {
-            if (e.error.id in 0xA00..0xAFF) throw RestException(403, "Dem Query-Bot fehlen TeamSpeak-Rechte (Code ${e.error.id}).")
-            throw RestException(409, "TeamSpeak hat den Vorgang abgelehnt (Code ${e.error.id}: ${e.error.message.take(120)}).")
-        } catch (_: QueryDisconnectedException) { throw RestException(503, "Die TeamSpeak-Verbindung ist unterbrochen.") }
-    }
     private fun <T> write(action: () -> T): T {
         if (!writes.tryLock()) throw RestException(409, "Eine Verwaltungsaktion läuft noch. Bitte kurz warten.")
         try { return query(action) } finally { server.invalidate(); writes.unlock() }
     }
-    private fun run(name: String, params: Map<String, String> = emptyMap(), options: Set<String> = emptySet()) =
-        server.execute(QueryCommand(name, params, options, scope = if (name == "permissionlist") QueryScope.INSTANCE else QueryScope.VIRTUAL_SERVER)).checked()
-    private fun rows(name: String, params: Map<String, String> = emptyMap(), options: Set<String> = emptySet()): List<QueryRow> =
-        try { run(name, params, options).rows } catch (e: QueryException) { if (e.error.id == 1281) emptyList() else throw e }
     private fun channel(id: Int): QueryRow {
         positive(id)
         val found = server.channels(refresh = true).find { it.id == id } ?: throw RestException(404, "Dieser Channel existiert nicht mehr.")

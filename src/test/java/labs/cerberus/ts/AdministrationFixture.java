@@ -9,18 +9,38 @@ public final class AdministrationFixture implements QueryConnection {
     private volatile boolean open = true;
     public final List<QueryCommand> commands = new CopyOnWriteArrayList<>();
     public volatile CountDownLatch blocked, release;
-    private int nextChannel = 40, nextGroup = 40;
+    private int nextChannel = 40, nextGroup = 40, nextBan = 1;
+    private final Map<Integer, Map<String,String>> clients = new LinkedHashMap<>();
+    private final Map<Integer, Map<String,String>> bans = new LinkedHashMap<>();
+    private final Map<String, String> knownClients = Map.of("fixture-alice","UI-Testnutzer","fixture-bot","Musik-Testclient","fixture-gone","Schon weg");
     private final Map<Integer, Map<String,String>> channels = new LinkedHashMap<>();
     private final Map<String, Map<Integer, Map<String,String>>> groups = new HashMap<>();
     private final Map<String, Map<Integer,Map<String,String>>> permissions = new HashMap<>();
     private final Map<Integer, Set<Integer>> serverMembers = new HashMap<>();
     private final Map<String, Integer> channelMembers = new HashMap<>();
     public AdministrationFixture() {
+        clients.put(11, client("11","1","7","fixture-alice","203.0.113.10")); clients.put(12, client("12","2","8","fixture-bot","198.51.100.5"));
         channels.put(1, channel(1,0,"Lobby")); channels.put(2, channel(2,1,"Musik")); channels.put(3, channel(3,0,"Support"));
         groups.put("servergroup", new LinkedHashMap<>()); groups.put("channelgroup", new LinkedHashMap<>());
         addGroup("servergroup", 6,"Server Admin",1); addGroup("servergroup",7,"Mitglied",1); addGroup("servergroup",8,"Query Admin",2);
         addGroup("channelgroup",5,"Channel Admin",1); addGroup("channelgroup",6,"Guest",1);
         permissions.put("servergroup:6", new LinkedHashMap<>(Map.of(100, permission(100,75,false,false))));
+    }
+    private Map<String,String> client(String id, String channel, String databaseId, String uid, String ip) {
+        return new LinkedHashMap<>(Map.of("clid",id,"cid",channel,"client_database_id",databaseId,"client_unique_identifier",uid,
+            "client_nickname",knownClients.get(uid),"client_servergroups","7","connection_client_ip",ip));
+    }
+    private int ban(Map<String,String> p, String uid, String ip) {
+        int id = nextBan++;
+        String nickname = uid.isEmpty() ? bans.get(id-1).get("lastnickname") : knownClients.getOrDefault(uid,"");
+        bans.put(id, new LinkedHashMap<>(Map.of("banid",""+id,"ip",ip,"name","","uid",uid,"lastnickname",nickname,"created","1798221771",
+            "duration",p.getOrDefault("time","0"),"invokername","Test-Query","reason",p.getOrDefault("banreason",""),"enforcements","0")));
+        return id;
+    }
+    /** Frees a client ID or gives it to somebody else, as a real server does between two requests. */
+    public synchronized void replaceClient(int id, String uid) {
+        clients.remove(id);
+        if (uid != null) clients.put(id, client(""+id,"1","9",uid,"203.0.113.99"));
     }
     private Map<String,String> channel(int id, int parent, String name) {
         var row = new LinkedHashMap<String,String>();
@@ -28,7 +48,7 @@ public final class AdministrationFixture implements QueryConnection {
         row.put("channel_topic",""); row.put("channel_description",""); row.put("channel_flag_permanent","1");
         row.put("channel_flag_semi_permanent","0"); row.put("channel_flag_password","0"); row.put("channel_maxclients","0");
         row.put("channel_flag_maxclients_unlimited","1"); row.put("channel_codec","4"); row.put("channel_codec_quality","6");
-        row.put("channel_needed_talk_power","0"); row.put("total_clients", id < 3 ? "1" : "0");
+        row.put("channel_needed_talk_power","0");
         return row;
     }
     private void addGroup(String kind, int id, String name, int type) { groups.get(kind).put(id,new LinkedHashMap<>(Map.of(kind.equals("servergroup")?"sgid":"cgid",""+id,"name",name,"type",""+type))); }
@@ -51,11 +71,29 @@ public final class AdministrationFixture implements QueryConnection {
         if (name.equals("version")) return response(List.of(Map.of("version","6.0.0-beta14")));
         if (name.equals("whoami")) return response(List.of(Map.of("client_id","99","virtualserver_id","1")));
         if (name.equals("serverinfo")) return response(List.of(Map.of("virtualserver_port","24871","virtualserver_default_channel_group","6","virtualserver_name","Lokaler UI-Integrationstest","virtualserver_maxclients","16","virtualserver_clientsonline","3","virtualserver_queryclientsonline","1")));
-        if (name.equals("clientlist")) return response(List.of(
-            Map.of("clid","11","cid","1","client_database_id","7","client_unique_identifier","fixture-alice","client_nickname","UI-Testnutzer","client_servergroups","7"),
-            Map.of("clid","12","cid","2","client_database_id","8","client_unique_identifier","fixture-bot","client_nickname","Musik-Testclient","client_servergroups","7"),
-            Map.of("clid","99","cid","1","client_type","1","client_nickname","Test-Query")));
-        if (name.equals("channellist")) return response(channels.values().stream().map(Map::copyOf).toList());
+        if (name.equals("clientlist")) {
+            var rows = new ArrayList<Map<String,String>>(clients.values());
+            rows.add(Map.of("clid","99","cid","1","client_type","1","client_nickname","Test-Query","connection_client_ip","198.51.100.5"));
+            return response(rows.stream().map(row -> { var copy = new LinkedHashMap<>(row); if (!command.getOptions().contains("ip")) copy.remove("connection_client_ip"); return (Map<String,String>) copy; }).toList());
+        }
+        if (Set.of("clientkick","clientmove","clientpoke","banclient").contains(name)) {
+            int id = Integer.parseInt(p.get("clid")); var row = clients.get(id);
+            if (id == 99) return failure(516,"invalid client type");
+            if (row == null) return failure(512,"invalid clientID");
+            if (name.equals("clientpoke")) return response(List.of());
+            if (name.equals("banclient")) { int first = ban(p,row.get("client_unique_identifier"),""); int second = ban(p,"",row.get("connection_client_ip")); clients.remove(id); return response(List.of(Map.of("banid",""+first),Map.of("banid",""+second))); }
+            if (name.equals("clientkick") && p.get("reasonid").equals("5")) { clients.remove(id); return response(List.of()); }
+            String target = name.equals("clientmove") ? p.get("cid") : "1";
+            if (!channels.containsKey(Integer.parseInt(target))) return failure(768,"invalid channelID");
+            if (row.get("cid").equals(target)) return failure(770,"already member of channel");
+            row.put("cid",target); return response(List.of());
+        }
+        if (name.equals("clientgetnamefromuid")) return knownClients.containsKey(p.get("cluid")) ? response(List.of(Map.of("cluid",p.get("cluid"),"cldbid","7","name",knownClients.get(p.get("cluid"))))) : failure(512,"invalid clientID");
+        if (name.equals("banadd")) { clients.values().removeIf(row -> row.get("client_unique_identifier").equals(p.get("uid"))); return response(List.of(Map.of("banid",""+ban(p,p.get("uid"),"")))); }
+        if (name.equals("banlist")) return bans.isEmpty() ? failure(1281,"database empty result set") : response(bans.values().stream().map(Map::copyOf).toList());
+        if (name.equals("bandel")) return bans.remove(Integer.parseInt(p.get("banid"))) == null ? failure(3328,"invalid ban id") : response(List.of());
+        if (name.equals("channellist")) return response(channels.values().stream().map(row -> { var copy = new LinkedHashMap<>(row);
+            copy.put("total_clients",""+clients.values().stream().filter(c -> c.get("cid").equals(row.get("cid"))).count()); return (Map<String,String>) copy; }).toList());
         if (name.equals("channelinfo")) return response(List.of(Map.copyOf(channels.get(Integer.parseInt(p.get("cid"))))));
         if (name.equals("channelcreate")) {
             int id=nextChannel++; var row=channel(id,Integer.parseInt(p.get("cpid")),p.get("channel_name")); row.putAll(p); row.remove("cpid");

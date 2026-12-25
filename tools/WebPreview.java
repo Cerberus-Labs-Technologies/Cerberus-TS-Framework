@@ -18,7 +18,7 @@ public class WebPreview {
       public boolean isOpen() { return connection.isOpen(); }
       public boolean getSupportsNotifications() { return connection.getSupportsNotifications(); }
       public QueryResponse execute(QueryCommand command) {
-        if (!Set.of("version", "use", "whoami", "clientupdate", "servernotifyregister", "servernotifyunregister", "serverinfo", "clientlist", "channellist", "clientinfo", "channelinfo", "servergrouplist", "channelgrouplist", "servergrouppermlist", "channelgrouppermlist", "channelpermlist", "permissionlist", "servergroupclientlist", "channelgroupclientlist").contains(command.getName()))
+        if (!Set.of("version", "use", "whoami", "clientupdate", "servernotifyregister", "servernotifyunregister", "serverinfo", "clientlist", "banlist", "channellist", "clientinfo", "channelinfo", "servergrouplist", "channelgrouplist", "servergrouppermlist", "channelgrouppermlist", "channelpermlist", "permissionlist", "servergroupclientlist", "channelgroupclientlist").contains(command.getName()))
           throw new IllegalStateException("Live web preview is read-only: " + command.getName());
         return connection.execute(command);
       }

@@ -2,6 +2,8 @@
 
 ## 2.0.0-SNAPSHOT
 
+- Clients im Webinterface moderieren: anstupsen, verschieben, kicken und bannen, auch nachdem jemand den Server verlassen hat. Die neue Seite „Moderation“ zeigt die Bannliste und ein Protokoll, welches Web-Konto wann was geändert hat (`<data.directory>/web/audit.jsonl`). Alles davon ist Administratoren vorbehalten. API-Tokens mit `GET /api/web/*` können Bannliste und Protokoll lesen. API und nötige Query-Rechte stehen in `docs/web.md`.
+
 - Webinterface neu gestaltet: goldener Grund mit schrägen Bändern, Arbeitsfläche als Karteikarte, deren Reiter den Seitentitel trägt, dazu ein eigenes dunkles Schema in Anthrazit. Die Übersicht zeigt, wer in welchem Channel ist, und steuert laufende Musik direkt. Channel- und Gruppeneditoren sind in Bereiche geteilt, die Clientliste ist auf dem Telefon ohne seitliches Scrollen lesbar. Adressen, APIs und Rechte sind unverändert.
 
 - Für Plugin-Seiten: `--primary` ist im hellen Schema schwarz, im dunklen gold; Text darauf muss `--primary-ink` verwenden. Neue Variablen stehen in `docs/web.md`, die bisherigen gelten weiter.
