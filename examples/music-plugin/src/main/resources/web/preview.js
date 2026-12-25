@@ -53,7 +53,7 @@ export function createPreview(root, api, notify) {
     };
     pc.onconnectionstatechange = () => {
       if (!valid()) return;
-      if (pc.connectionState === 'connected') { clearTimeout(entry.deadline); root.dataset.preview = 'live'; sound.disabled = full.disabled = false; say('Live vom Bot · Vorschau zunächst stumm'); }
+      if (pc.connectionState === 'connected') { clearTimeout(entry.deadline); root.dataset.preview = 'live'; sound.disabled = full.disabled = false; say('Live vom Bot, zunächst ohne Ton'); }
       if (['failed','disconnected','closed'].includes(pc.connectionState)) void fail();
     };
     async function incoming(result) {

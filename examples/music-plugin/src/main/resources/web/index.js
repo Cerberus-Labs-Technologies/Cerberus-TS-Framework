@@ -43,8 +43,8 @@ export async function mount(root, api) {
         <div id="music-error" class="music-error" role="alert" hidden></div>
         <p id="music-notice" role="status" aria-live="polite" class="music-notice"></p>
         <section class="panel music-player audio-player" aria-labelledby="music-player-title">
-          <div class="music-player-head"><div><span class="music-eyebrow">MUSIKPLAYER</span><h2 id="music-player-title">Wiedergabe</h2></div><span id="music-phase" class="music-status">Kein Bot gewählt</span></div>
-          <div class="music-now-playing"><div class="music-artwork"><span class="music-disc" aria-hidden="true"></span><img id="music-artwork" alt="Cover des aktuellen Titels" referrerpolicy="no-referrer" hidden></div><div class="music-track-info"><span class="music-eyebrow">JETZT LÄUFT</span><h3 id="music-title">Musik bereitstellen</h3><p id="music-subtitle" class="music-muted">Verbinde einen Bot oder wähle ihn links aus.</p><span id="music-source-kind" class="music-source-kind">Audio</span></div></div>
+          <div class="music-player-head"><h2 id="music-player-title">Wiedergabe</h2><span id="music-phase" class="music-status">Kein Bot gewählt</span></div>
+          <div class="music-now-playing"><div class="music-artwork"><span class="music-disc" aria-hidden="true"></span><img id="music-artwork" alt="Cover des aktuellen Titels" referrerpolicy="no-referrer" hidden></div><div class="music-track-info"><h3 id="music-title">Musik bereitstellen</h3><p id="music-subtitle" class="music-muted">Verbinde einen Bot oder wähle ihn links aus.</p><span id="music-source-kind" class="music-source-kind">Audio</span></div></div>
           <div class="music-player-body">
           <details class="music-source-details"><summary>Quelle anzeigen</summary><p id="music-current" class="music-source"></p></details>
           <p id="music-playback-error" class="music-error" role="alert" hidden></p>
@@ -91,7 +91,7 @@ export async function mount(root, api) {
   const audioPanel = document.createElement("div");
   while (root.firstChild) audioPanel.append(root.firstChild);
   const sourcePanel = document.createElement('section'); sourcePanel.className = 'panel music-box music-source-box';
-  sourcePanel.innerHTML = '<div class="music-section-head"><h2>Was möchtest du hören?</h2><span class="music-muted">YouTube · Radio · Datei</span></div>';
+  sourcePanel.innerHTML = '<div class="music-section-head"><h2>Was möchtest du hören?</h2><span class="music-muted">YouTube, Radio oder Datei</span></div>';
   const sourceForm = audioPanel.querySelector('#music-source-form'); sourceForm.classList.remove('music-separated'); sourcePanel.append(sourceForm);
   audioPanel.querySelector('.music-main').insertBefore(sourcePanel, audioPanel.querySelector('[aria-labelledby="music-queue-title"]'));
   const videoPanel = document.createElement("div"); videoPanel.hidden = true;
@@ -102,7 +102,6 @@ export async function mount(root, api) {
   audioMode.onclick = () => { audioPanel.hidden = false; videoPanel.hidden = true; disposeVideo?.setVisible?.(false); audioMode.setAttribute("aria-pressed", "true"); videoMode.setAttribute("aria-pressed", "false"); };
   videoMode.onclick = () => { audioPanel.hidden = true; videoPanel.hidden = false; audioMode.setAttribute("aria-pressed", "false"); videoMode.setAttribute("aria-pressed", "true"); };
   modes.append(audioMode, videoMode); root.append(modes, audioPanel, videoPanel);
-  disposeVideo = await mountVideo(videoPanel, api);
   const find = (selector) => audioPanel.querySelector(selector);
   const text = (selector, value) => {
     find(selector).textContent = value;
@@ -164,9 +163,9 @@ export async function mount(root, api) {
       }
       if (!button.firstChild) button.innerHTML = '<span class="music-bot-icon" aria-hidden="true">♫</span><span class="music-bot-info"><strong></strong><small></small></span><span class="music-bot-dot"></span>';
       button.querySelector('strong').textContent = bot.id;
-      button.querySelector('small').textContent = (bot.permanent ? 'Permanent · ' : 'Temporär · ') + (bot.external ? 'Extern · ' : '') + (bot.metadata?.title || (bot.connected ? 'Verbunden' : 'Getrennt'));
+      button.querySelector('small').textContent = (bot.external ? 'Extern, ' : '') + (bot.permanent ? 'permanent, ' : 'temporär, ') + (bot.metadata?.title || (bot.connected ? 'verbunden' : 'getrennt'));
       button.dataset.connected = String(bot.connected);
-      button.setAttribute('aria-label', bot.id + (bot.connected ? ' · verbunden' : ' · getrennt'));
+      button.setAttribute('aria-label', bot.id + (bot.connected ? ', verbunden' : ', getrennt'));
       button.setAttribute("aria-pressed", String(bot.id === selected));
     }
     text(
@@ -213,14 +212,14 @@ export async function mount(root, api) {
       bot
         ? [bot.id, bot.metadata?.artist, bot.metadata?.station]
             .filter(Boolean)
-            .join(" · ")
+            .join(", ")
         : "Verbinde einen Bot oder wähle ihn links aus.",
     );
     text("#music-current", bot?.current || "");
     text(
       "#music-client",
       bot
-        ? `Bot ${bot.id} · ${bot.external ? `${bot.server.host.includes(':') ? `[${bot.server.host}]` : bot.server.host}:${bot.server.port}` : 'Hauptserver'} · Client-ID ${bot.clientId} · ${bot.channelId ? `Channel ${bot.channelId}` : 'Standardchannel beim Beitritt'} · ${bot.connected ? "Verbunden" : "Getrennt"} · ${bot.volume} % Lautstärke`
+        ? `Bot ${bot.id}, ${bot.external ? `${bot.server.host.includes(':') ? `[${bot.server.host}]` : bot.server.host}:${bot.server.port}` : 'Hauptserver'}, Client-ID ${bot.clientId}, ${bot.channelId ? `Channel ${bot.channelId}` : 'Standardchannel beim Beitritt'}, ${bot.connected ? "verbunden" : "getrennt"}, ${bot.volume} % Lautstärke`
         : "Kein Bot gewählt.",
     );
     for (const [selector, error] of [
@@ -386,6 +385,10 @@ export async function mount(root, api) {
   find("#music-remove").addEventListener("click", () => {
     void write(botPath(), undefined, "Musik-Bot und gespeichertes Profil entfernt.", "DELETE");
   });
+  // Every handler is attached before the first await: an early click must never
+  // fall through to a native form submission, which would put passwords in the URL.
+  locks();
+  disposeVideo = await mountVideo(videoPanel, api);
   try {
     await refresh();
     try {
