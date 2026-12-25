@@ -139,7 +139,7 @@ class StreamQueryConnection(
 
     private fun safely(action: () -> Unit) {
         try { action() } catch (e: Exception) {
-            System.getLogger(javaClass.name).log(System.Logger.Level.WARNING, "Query callback or cleanup failed: ${e.javaClass.simpleName}")
+            System.getLogger(javaClass.name).log(System.Logger.Level.WARNING, "Query callback or cleanup failed: ${e.javaClass.simpleName}", e)
         }
     }
 }

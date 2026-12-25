@@ -256,7 +256,7 @@ class PluginManager(private val services: Services, private val dataDirectory: P
                 try { deactivate(runtime) } catch (_: Throwable) { item.restartRequired = true }
             }
             item.error = "Plugin konnte nicht aktiviert werden. Plugin-Version und Serverprotokoll prüfen."
-            System.getLogger(javaClass.name).log(System.Logger.Level.WARNING, "Plugin ${item.descriptor.id} activation failed: ${error.javaClass.simpleName}")
+            System.getLogger(javaClass.name).log(System.Logger.Level.WARNING, "Plugin ${item.descriptor.id} activation failed: ${error.javaClass.simpleName}", error)
             throw IllegalStateException(item.error)
         }
         return inventory().first { it.id == item.descriptor.id }

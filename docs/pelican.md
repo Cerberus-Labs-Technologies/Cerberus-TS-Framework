@@ -113,6 +113,8 @@ Allocations erforderlich. Bei getrennten Containern zeigt `localhost` nicht auf 
   desselben Plugins unter anderem Dateinamen hochladen.
 - Konfiguration: `config/cerberus.properties`; Daten, Profile, Tokens und Musikidentitäten:
   `data/`; Audiodateien: `data/music/files/`. Diese Verzeichnisse vor Umzügen sichern.
+- Fehlersuche: `data/logs/cerberus.0.log` enthält Abstürze und Verbindungsabbrüche mit Ursache und bleibt beim
+  Neuerstellen des Containers erhalten; siehe [Logdateien](configuration.md#logdateien).
 - Zugangsdaten können alternativ in `config/cerberus.properties` liegen. Dann das entsprechende
   optionale Passwort-/API-Key-Feld im Panel leer lassen. Andere Panel-Variablen überschreiben
   Dateieinstellungen; Web-Bindung, Allocation und Daten-/Plugin-Verzeichnisse verwaltet das Startskript.

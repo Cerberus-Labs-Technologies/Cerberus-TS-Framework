@@ -25,7 +25,7 @@ enum class EventPriority { LOWEST, LOW, NORMAL, HIGH, HIGHEST, MONITOR }
 annotation class EventHandler(val priority: EventPriority = EventPriority.NORMAL, val ignoreCancelled: Boolean = false)
 
 class EventBus(database: DatabaseService? = null, private val onError: (Throwable) -> Unit = {
-    System.getLogger(EventBus::class.java.name).log(System.Logger.Level.WARNING, "Event listener failed: ${it.javaClass.simpleName}")
+    System.getLogger(EventBus::class.java.name).log(System.Logger.Level.WARNING, "Event listener failed: ${it.javaClass.simpleName}", it)
 }) {
     private val invocation = MethodInvocation(database)
     private data class Entry(val type: Class<*>, val order: Int, val sequence: Long,

@@ -38,6 +38,7 @@ Konkrete Altlasten:
 | `service` | Scheduler, Rechte/Profile/Tokens, REST, JDBC, SMTP, Lokalisierung |
 | `voice` | Voice-Vertrag, TS3J-Adapter mit TS6-Handshake, begrenzter Audiopuffer und Paket-AEAD |
 | `music` | Mehrere Voice-Bots, persistente Identitäten, Warteschlangen, FFmpeg, YouTube-Auflösung und Opus-Encoding |
+| `logging` | Rotierende Logdateien, Maskierung von Zugangsdaten |
 | `CerberusBot` | Zusammensetzung, Wiederverbindung, Herunterfahren |
 
 ## Nebenläufigkeit
@@ -66,4 +67,4 @@ Zyklen werden abgewiesen; Servergruppen werden bei Befehlen frisch über `client
 Fehlende Rechte erlauben nichts.
 
 REST-Tokens entstehen mit `SecureRandom` und werden nur gehasht gespeichert.
-SSH prüft bekannte Host-Keys, HTTPS den JVM-Truststore. Diagnoseausgaben enthalten keine Query-Werte oder Credentials.
+SSH prüft bekannte Host-Keys, HTTPS den JVM-Truststore. Diagnoseausgaben enthalten keine Query-Werte oder Credentials; Logdateien maskieren zusätzlich die konfigurierten Query-/Voice-Zugangsdaten. Stacktraces von Plugins können eigene Inhalte enthalten.

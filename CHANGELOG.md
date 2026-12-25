@@ -2,6 +2,10 @@
 
 ## 2.0.0-SNAPSHOT
 
+- Wiederverbindung trotz belegtem Query-Nickname: Hält der Server nach einem Verbindungsabbruch noch die alte Sitzung (Fehler 513, bis `query_timeout`, Standard 300 Sekunden), läuft der Bot als `<Name> (2)` bis `(9)` weiter und übernimmt den konfigurierten Namen automatisch, sobald er frei ist. Bisher beendete sich der Bot nach den erlaubten Fehlversuchen.
+
+- Gespeicherte, rotierende Logdateien unter `<data.directory>/logs` mit Trennungsgrund, TeamSpeak-Fehlercode, abgelehntem Anmeldeschritt, Stacktraces, unbehandelten Fehlern und Grund des Beendens. Query-Passwort, API-Key und Voice-Passwort werden maskiert. Einstellbar über `log.directory`, `log.max.file.mb` und `log.max.files`. Die Konsole zeigt weiterhin nur kurze Meldungen.
+
 - Musikencoder berücksichtigt das Voice-Datagrammlimit: TS3J erlaubt maximal 483 Byte Opus einschließlich Platz für Header und Startkennzeichen. Zu große Pakete scheitern vor der Warteschlange. Transportwarnungen enthalten Verbindungskennung, Zustand und bereinigte Stacktraces; identische Fehler werden auf eine Meldung je 30 Sekunden begrenzt.
 
 - Optionale Voice-Sprecher-API: sichtbare Client-Nicknames als begrenzte Momentaufnahme und ausschließlich eigenen Voice-Nickname ändern. Grundlage für die Sprecheranzeige der Discord-Brücke; Audio-Callbacks und fremde Bots bleiben unabhängig.

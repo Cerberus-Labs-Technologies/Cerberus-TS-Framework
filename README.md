@@ -49,7 +49,8 @@ Siehe [offizielle TS6-Konfiguration](https://github.com/teamspeak/teamspeak6-ser
 ## Funktionsumfang
 
 - Serialisierte Query-Requests mit Zeitlimits, Rate-Limit, vollständigem Escaping, mehrzeiligen Antworten und separat zugestellten Events.
-- Verbindungsüberwachung, Keepalive und erneute Initialisierung nach Verbindungsverlust. `reconnect.attempts=0` deaktiviert Wiederholungen; `-1` erlaubt unbegrenzt viele Versuche.
+- Verbindungsüberwachung, Keepalive und erneute Initialisierung nach Verbindungsverlust. `reconnect.attempts=0` deaktiviert Wiederholungen; `-1` erlaubt unbegrenzt viele Versuche. Ein noch von der alten Sitzung belegter Nickname verhindert die Wiederverbindung nicht.
+- Rotierende Logdateien unter `data/logs` für die Fehlersuche; siehe [Konfiguration](docs/configuration.md#logdateien).
 - Plugin-JARs mit Abhängigkeitsreihenfolge, Service-Injection, Lebenszyklus und automatischer Ressourcenfreigabe.
 - Event-Bus mit Prioritäten und abbrechbaren Events; Chat-/Konsolenbefehle mit Quotes, typisierten Parametern/Optionen, optionalen/alternativen Kriterien, eigenen Matchern und Mindest-Rechten. Siehe [Befehle](docs/commands.md).
 - Persistente Framework-Rechte, Gruppen, Vererbung und Verknüpfung mit TeamSpeak-Servergruppen; UID-basierte Profile mit Zusammenführen und Eigenschaften.

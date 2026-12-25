@@ -82,7 +82,7 @@ class TaskHandle internal constructor(private val service: TaskService, internal
 /** Fixed-delay repeats never overlap. Cancellation cannot be undone by a finishing invocation. */
 class TaskService @JvmOverloads constructor(workers: Int = 2, private val maxTasks: Int = 4096,
     private val onError: (Task, Throwable) -> Unit = { task, error ->
-        System.getLogger(TaskService::class.java.name).log(System.Logger.Level.WARNING, "Task ${task.name} failed: ${error.javaClass.simpleName}")
+        System.getLogger(TaskService::class.java.name).log(System.Logger.Level.WARNING, "Task ${task.name} failed: ${error.javaClass.simpleName}", error)
     }) : AutoCloseable {
     internal class Definition(task: Task) {
         val name = task.name

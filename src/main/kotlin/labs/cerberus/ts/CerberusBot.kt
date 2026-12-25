@@ -42,6 +42,7 @@ class CerberusBot @JvmOverloads constructor(val config: BotConfig,
     private val started = AtomicBoolean()
     private val stopped = CountDownLatch(1)
     private var supervisor: Thread? = null
+    private val log = System.getLogger(javaClass.name)
     @Volatile var state: BotState = BotState.NEW; private set
     @Volatile var failed: Boolean = false; private set
 
@@ -81,14 +82,18 @@ class CerberusBot @JvmOverloads constructor(val config: BotConfig,
             if (!config.eventPollInterval.isZero) resources.own(tasks.schedule(config.eventPollInterval, config.eventPollInterval) {
                 if (running.get() && server.isConnected) try { server.observeClientChanges() }
                 catch (error: Exception) {
-                    System.getLogger(javaClass.name).log(System.Logger.Level.WARNING,
-                        "Client event observation failed: ${error.javaClass.simpleName}")
+                    log.log(System.Logger.Level.WARNING, "Client event observation failed: ${error.javaClass.simpleName}", error)
                 }
             })
             resources.own(tasks.schedule(java.time.Duration.ofSeconds(1), java.time.Duration.ofSeconds(1)) {
-                if (running.get() && server.isConnected) server.maintainQueryChannel()
+                if (running.get() && server.isConnected) { server.maintainQueryChannel(); server.maintainNickname() }
             })
-            resources.own(events.subscribe<ConnectionLost> { if (running.get()) transition(BotState.DISCONNECTED) })
+            resources.own(events.subscribe<ConnectionLost> {
+                if (running.get()) {
+                    log.log(System.Logger.Level.WARNING, "Query connection lost: ${reason(it.cause)}", it.cause)
+                    transition(BotState.DISCONNECTED)
+                }
+            })
             resources.own(rest.route("GET", "/health") {
                 RestResponse(if (server.isConnected) 200 else 503, mapOf("state" to state.name, "connected" to server.isConnected))
             })
@@ -136,8 +141,13 @@ class CerberusBot @JvmOverloads constructor(val config: BotConfig,
                         if (!running.get()) { server.close(); return }
                         if (!pluginsEnabled) {
                             try { synchronized(this) { if (running.get()) { plugins.enable(); pluginsEnabled = true } } }
-                            catch (e: Throwable) { failed = true; close(); return }
+                            catch (e: Throwable) {
+                                log.log(System.Logger.Level.ERROR, "Enabling plugins failed, stopping: ${reason(e)}", e)
+                                failed = true; close(); return
+                            }
                         }
+                        log.log(System.Logger.Level.DEBUG, "Connected to ${config.connection} as '${server.nickname}', " +
+                            "client ${server.ownClientId}, server version ${server.version["version"]}")
                         transition(BotState.CONNECTED)
                         if (state == BotState.CONNECTED) events.publish(ServerConnectedEvent(
                             TeamSpeakEventContext(server, EventSource.LIFECYCLE), connections++ > 0))
@@ -147,26 +157,43 @@ class CerberusBot @JvmOverloads constructor(val config: BotConfig,
                         server.close()
                         failures++
                         transition(BotState.DISCONNECTED)
-                        System.getLogger(javaClass.name).log(System.Logger.Level.WARNING,
-                            "Query connection failed (attempt $failures): ${e.javaClass.simpleName}")
+                        if (running.get()) log.log(System.Logger.Level.WARNING, "Query connection failed (attempt $failures): ${reason(e)}", e)
                         if (config.reconnectAttempts >= 0 && failures > config.reconnectAttempts) {
+                            log.log(System.Logger.Level.ERROR, "Giving up after $failures failed connection attempts " +
+                                "(reconnect.attempts=${config.reconnectAttempts}; -1 retries forever)")
                             failed = true; close(); return
                         }
                         TimeUnit.NANOSECONDS.sleep(config.reconnectDelay.toNanos())
                     }
                 } else if (System.nanoTime() - lastKeepAlive >= config.keepAlive.toNanos()) {
-                    try { server.execute(command("version")); server.returnQueryToDefaultChannel() } catch (_: Exception) { server.close(); transition(BotState.DISCONNECTED) }
+                    try { server.execute(command("version")); server.returnQueryToDefaultChannel() } catch (e: Exception) {
+                        // A lost connection has already been reported by ConnectionLost.
+                        if (running.get() && e !is QueryDisconnectedException) log.log(System.Logger.Level.WARNING, "Query keepalive failed, reconnecting: ${reason(e)}", e)
+                        server.close(); transition(BotState.DISCONNECTED)
+                    }
                     lastKeepAlive = System.nanoTime()
                 }
                 Thread.sleep(100)
             }
         } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
-        catch (e: Throwable) { failed = true; close() }
+        catch (e: Throwable) {
+            log.log(System.Logger.Level.ERROR, "Connection supervisor crashed, stopping: ${reason(e)}", e)
+            failed = true; close()
+        }
+    }
+
+    private fun reason(error: Throwable?): String = when (error) {
+        null -> "closed"
+        is QueryException -> "TeamSpeak error ${error.error.id} (${error.error.message})"
+        else -> generateSequence(error) { it.cause }.take(8).joinToString(" <- ") {
+            if (it is QueryDisconnectedException) it.message ?: "disconnected" else it.javaClass.simpleName
+        }
     }
 
     @Synchronized private fun transition(next: BotState) {
         if (state == BotState.STOPPED || (state == BotState.STOPPING && next != BotState.STOPPED)) return
-        if (state != next) { val previous = state; state = next; events.publish(StateChanged(previous, next)) }
+        if (state != next) { val previous = state; state = next
+            log.log(System.Logger.Level.DEBUG, "State $previous -> $next"); events.publish(StateChanged(previous, next)) }
     }
 
     fun awaitShutdown() = stopped.await()
@@ -178,7 +205,7 @@ class CerberusBot @JvmOverloads constructor(val config: BotConfig,
         if (Thread.currentThread() != supervisor) supervisor?.interrupt()
         listOfNotNull<AutoCloseable>(plugins, resources, web, notifications, mailTransports, music, tasks, rest, database, server).forEach { resource ->
             try { resource.close() } catch (e: Exception) {
-                System.getLogger(javaClass.name).log(System.Logger.Level.WARNING, "Shutdown failed: ${e.javaClass.simpleName}")
+                log.log(System.Logger.Level.WARNING, "Shutdown failed: ${e.javaClass.simpleName}", e)
             }
         }
         transition(BotState.STOPPED)

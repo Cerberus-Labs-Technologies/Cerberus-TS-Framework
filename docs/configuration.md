@@ -77,3 +77,17 @@ Die bisherige globale `register(locale, messages)`-/`text(...)`-API und UTF-8-Pr
 Die speziellen Marker können allein oder mit `@Inject` verwendet werden. Ein Feld darf nur einen speziellen Marker haben. Felder müssen veränderbar und nicht statisch sein. Geerbte Felder werden berücksichtigt. Der Injector löst alle Felder auf, bevor er Werte zuweist; eine fehlgeschlagene Auflösung hinterlässt keine teilweise zugewiesenen Felder. Datei-/Default-Erstellung während der Auflösung kann bereits erfolgt sein.
 
 Außerhalb des Plugin-Managers kann `services.inject(target, InjectionContext(id, resourceLoader))` den Kontext explizit angeben. Unit-, Kategorie- und Ressourcenpfade werden validiert. Diese API ersetzt keine automatische Übernahme sämtlicher alter Konfigurationen; der Importauftrag unter P25 bleibt offen.
+
+## Logdateien
+
+Das Startprogramm schreibt nach `<data.directory>/logs`. `cerberus.0.log` ist die neueste Datei; ältere erhalten höhere Nummern. Neustarts hängen an.
+
+| Schlüssel | Standard | Bedeutung |
+| --- | --- | --- |
+| `log.directory` | `<data.directory>/logs` | Zielverzeichnis |
+| `log.max.file.mb` | `10` | Größe, ab der eine neue Datei beginnt |
+| `log.max.files` | `10` | Anzahl aufbewahrter Dateien |
+
+Enthalten sind Start mit Version und Speichergrenze, Statuswechsel, Verbindungsabbrüche und abgelehnte Anmeldeschritte mit TeamSpeak-Fehlercode, Stacktraces, unbehandelte Fehler sowie der Grund des Beendens. Meldungen über `logger` eines Plugins landen ebenfalls dort. Die Konsole zeigt nur kurze Meldungen ohne Stacktrace.
+
+Endet eine Datei ohne `State STOPPING -> STOPPED`, wurde der Prozess hart beendet, etwa durch SIGKILL oder Speichermangel des Containers. Query-Passwort, API-Key und Voice-Passwort werden ab vier Zeichen maskiert; Plugin-Fehler können andere vertrauliche Inhalte enthalten, daher Logs vor dem Weitergeben prüfen. Sind die Dateien nicht beschreibbar, startet der Bot mit einem Hinweis auf der Konsole trotzdem.
