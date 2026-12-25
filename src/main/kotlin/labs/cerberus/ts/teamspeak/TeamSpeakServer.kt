@@ -36,6 +36,11 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
     private val queryHomeRequested = AtomicBoolean(true)
     @Volatile private var nextQueryHomeAttempt = 0L
     @Volatile var queryHomeError: String? = null; private set
+    /** Name of the current Query session; differs from the configuration while that name is occupied. */
+    @Volatile var nickname: String? = null; private set
+    @Volatile private var nextNicknameAttempt = 0L
+    internal var clock: () -> Long = System::nanoTime
+    private val log = System.getLogger(javaClass.name)
     private val eventDispatcher = TeamSpeakEventDispatcher(this)
     private val eventLock = Any()
     @Volatile var supportsBanNotifications: Boolean = false; private set
@@ -75,12 +80,12 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
         }
         try {
             if (candidate.supportsNotifications) {
-                candidate.execute(config.voicePort?.let { command("use", "port" to it) }
+                initialize(candidate, config.voicePort?.let { command("use", "port" to it) }
                     ?: command("use", "sid" to config.serverId))
-                candidate.execute(command("clientupdate", "client_nickname" to config.nickname))
+                assignNickname(candidate)
             }
-            version = candidate.execute(QueryCommand("version", scope = QueryScope.INSTANCE)).single()
-            val who = candidate.execute(command("whoami")).single()
+            version = initialize(candidate, QueryCommand("version", scope = QueryScope.INSTANCE)).single()
+            val who = initialize(candidate, command("whoami")).single()
             ownClientId = who["client_id"]?.toIntOrNull()
             selectedServerId = who["virtualserver_id"]?.toIntOrNull() ?: config.serverId
             if (candidate.supportsNotifications) candidate.onNotification { event ->
@@ -94,7 +99,7 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
             }
             if (candidate.supportsNotifications) {
                 listOf("server", "channel", "textserver", "textchannel", "textprivate").forEach { event ->
-                    candidate.execute(if (event == "channel") command("servernotifyregister", "event" to event, "id" to 0)
+                    initialize(candidate, if (event == "channel") command("servernotifyregister", "event" to event, "id" to 0)
                         else command("servernotifyregister", "event" to event))
                 }
             }
@@ -137,6 +142,58 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
                 invalidate(); eventDispatcher.reset(); supportsBanNotifications = false
             }
             candidate.close(); throw e
+        }
+    }
+
+    /** Names the refused step: a bare error ID does not tell which part of the login failed. */
+    private fun initialize(candidate: QueryConnection, command: QueryCommand): QueryResponse =
+        try { candidate.execute(command) } catch (e: QueryException) {
+            log.log(System.Logger.Level.WARNING, "Query initialization: ${command.name} refused, error ${e.error.id} (${e.error.message})")
+            throw e
+        }
+
+    /**
+     * After a connection loss the server may keep the dead session, and its nickname, until query_timeout
+     * (300 s by default). Query clients cannot be kicked (error 516), so continue under another name.
+     */
+    private fun assignNickname(candidate: QueryConnection) {
+        nickname = null
+        nextNicknameAttempt = clock() + NICKNAME_RETRY_NANOS
+        fun attempt(name: String): Boolean = try {
+            candidate.execute(command("clientupdate", "client_nickname" to name)); true
+        } catch (e: QueryException) { if (e.error.id != NICKNAME_IN_USE) throw e; false }
+        val preferred = try { attempt(config.nickname) } catch (e: QueryException) {
+            log.log(System.Logger.Level.WARNING, "Query nickname refused, error ${e.error.id} (${e.error.message})")
+            throw e
+        }
+        if (preferred) { nickname = config.nickname; return }
+        // The server also reports "in use" for the name this very session already has.
+        val assigned = candidate.execute(command("whoami")).single()["client_nickname"]
+        if (assigned == config.nickname) { nickname = assigned; return }
+        nickname = try {
+            (2..9).map { " ($it)" }.map { config.nickname.take(30 - it.length).trimEnd() + it }.firstOrNull(::attempt)
+        } catch (e: QueryException) {
+            log.log(System.Logger.Level.WARNING, "Fallback nickname refused, error ${e.error.id} (${e.error.message})"); null
+        } ?: assigned
+        log.log(System.Logger.Level.WARNING, "Query nickname '${config.nickname}' is in use, probably by a previous session; " +
+            "continuing as '$nickname' and retrying every ${NICKNAME_RETRY_NANOS / 1_000_000_000} seconds")
+    }
+
+    /** Called by the scheduler: take the configured name back once the server has dropped the old session. */
+    internal fun maintainNickname() {
+        val current = connection.get() ?: return
+        if (!current.supportsNotifications || nickname == config.nickname || clock() < nextNicknameAttempt) return
+        nextNicknameAttempt = clock() + NICKNAME_RETRY_NANOS
+        try {
+            queryActions.withLock { current.execute(command("clientupdate", "client_nickname" to config.nickname)) }
+            if (connection.get() !== current) return
+            nickname = config.nickname
+            log.log(System.Logger.Level.INFO, "Query nickname '${config.nickname}' is available again and has been restored")
+        } catch (e: QueryException) {
+            log.log(System.Logger.Level.DEBUG, "Query nickname still unavailable, error ${e.error.id} (${e.error.message})")
+        } catch (e: Exception) {
+            // The disconnect callback reports the cause; the next connection assigns a name itself.
+            log.log(System.Logger.Level.DEBUG, "Restoring the Query nickname was interrupted: ${e.javaClass.simpleName}")
         }
     }
 
@@ -311,6 +368,11 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
         ownClientId = null
         previous?.close()
         if (previous != null) events.publish(ServerDisconnectedEvent(TeamSpeakEventContext(this, EventSource.LIFECYCLE), null, true))
+    }
+
+    private companion object {
+        const val NICKNAME_IN_USE = 513
+        const val NICKNAME_RETRY_NANOS = 30_000_000_000L
     }
 }
 

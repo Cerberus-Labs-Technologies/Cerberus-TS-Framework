@@ -104,7 +104,7 @@ class CommandService @JvmOverloads constructor(private val server: TeamSpeakServ
                 if (server.identity(event.clientId).uniqueId == identity.uniqueId) server.privateMessage(event.clientId, it)
             }
         } catch (e: Exception) {
-            System.getLogger(javaClass.name).log(System.Logger.Level.WARNING, "Command dispatch failed: ${e.javaClass.simpleName}")
+            System.getLogger(javaClass.name).log(System.Logger.Level.WARNING, "Command dispatch failed: ${e.javaClass.simpleName}", e)
         }
     }
 
@@ -129,7 +129,7 @@ class CommandService @JvmOverloads constructor(private val server: TeamSpeakServ
         } catch (e: IllegalArgumentException) { reply(e.message ?: "Invalid command arguments") }
         catch (e: Exception) {
             reply("Command failed.")
-            System.getLogger(javaClass.name).log(System.Logger.Level.WARNING, "Command failed: ${e.javaClass.simpleName}")
+            System.getLogger(javaClass.name).log(System.Logger.Level.WARNING, "Command failed: ${e.javaClass.simpleName}", e)
         }
     }
 

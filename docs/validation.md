@@ -96,6 +96,14 @@ Der Server meldete `6.0.0-beta14`, Build `1794844729`.
 Die lokale Verbindungskonfiguration und der beim ersten Kontakt erfasste SSH-Host-Key sind von Git ausgeschlossen.
 Der Host-Key wurde für Folgeverbindungen fest hinterlegt, aber nicht unabhängig über die Serverkonsole bestätigt.
 
+## Belegter Query-Nickname
+
+Am **25. Dezember 2026** gegen lokale Testserver geprüft, TS3 3.13.9 über Raw und TS6 6.0.0-beta15.1 über SSH:
+
+- Netzverlust mit anschließendem IP-Wechsel des Bots (TS3): Der vorherige Stand scheiterte elfmal an Fehler 513 und beendete sich mit Code 1; der neue Stand war rund zwei Sekunden nach Erkennen des Abbruchs unter dem Ausweichnamen verbunden.
+- Zweiter Bot mit demselben Namen (TS6): Ausweichname, danach automatische Übernahme des Namens nach dem Ende der ersten Sitzung.
+- Wird nur der Prozess beendet, gibt der TS3-Server den Namen sofort frei. `clientkick` auf eine Query-Sitzung lehnt er mit Fehler 516 ab.
+
 ## Grenzen
 
 Die automatisierten SSH-Tests verwenden modellierte Query-Antworten; die oben aufgeführte Live-Prüfung ergänzt diese.
@@ -103,7 +111,7 @@ Allgemeine Channel-Dateitransfers, WebQuery, eingeschränkte Query-Konten, Anti-
 Musik-Chatbefehle durch einen echten Benutzer-Client wurden noch nicht gegen den Zielserver geprüft; der Plugin-JAR-Test verwendet einen simulierten Transport.
 Lange Radio-Sitzungen und automatische Voice-Wiederverbindung sind nicht live geprüft; Voice-Bots müssen bei Verbindungsverlust derzeit neu erstellt werden.
 Während des längeren Hörtests meldete TS3J vereinzelt `IllegalArgumentException` im Transport; die Ursache ist noch nicht eingegrenzt. Verbindung und hörbare Wiedergabe liefen dabei weiter.
-Beim Neustart meldete der Server den bisherigen Query-Nickname noch als belegt. Der laufende Test-Controller verwendet deshalb `Cerberus Radio Control`; automatisches Wiederherstellen bei einem belegten Namen wurde nicht implementiert.
+Der früher beobachtete belegte Query-Nickname nach einem Neustart wird seit dem 25. Dezember 2026 automatisch behandelt, siehe nächster Abschnitt.
 SMTP wurde mit einem lokalen Testserver einschließlich tatsächlicher STARTTLS-/impliziter TLS-Handshakes, Authentifizierung und Zertifikats-/Servernamen-Ablehnungen geprüft; eine Prüfung gegen einen externen Mailanbieter steht weiter aus. Hibernate/Pools wurden gegen H2 geprüft; eine externe MariaDB-Instanz ist noch nicht geprüft.
 Das Webinterface wurde gebaut und seine HTTP-/Plugin-Integration automatisiert geprüft. Die Browser-Funktionsprüfung bestand 13 Szenarien mit echten TS6-Daten sowie 20 Szenarien mit einer lokalen Query-Fixture und der tatsächlichen Welcome-Plugin-JAR, jeweils einschließlich Navigation bei 1440/1024/820/768/390/320 Pixeln. Visuelle Taste-Prüfungen sind separat in `web/DESIGN.md` dokumentiert; es wird kein vollständiger visueller Abschluss behauptet.
 Der Pelican-Image-Workflow wurde erfolgreich auf GitHub ausgeführt (siehe oben). Für den separaten CodeQL-Workflow ist weiterhin keine erfolgreiche Analyse nachgewiesen.

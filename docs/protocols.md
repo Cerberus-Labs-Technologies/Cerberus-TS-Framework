@@ -40,6 +40,12 @@ Vertikaler Tab ist U+000B, Bell U+0007. Erst Struktur trennen, danach genau einm
 
 `servernotifyregister` registriert server-, channel-, textserver-, textchannel- und textprivate-Ereignisse.
 Nach Wiederverbindung werden Auswahl, Nickname und Registrierung erneuert.
+
+Geht eine Verbindung verloren, ohne dass der Server das TCP-Ende erhält, führt er die alte Query-Sitzung bis `query_timeout`
+weiter (Standard 300 Sekunden; gegen TS3 3.13.9 mit 295 Sekunden gemessen). `clientupdate` meldet für ihren Namen solange Fehler 513.
+Query-Clients lassen sich nicht per `clientkick` entfernen (Fehler 516). Cerberus TS meldet sich deshalb als `<Name> (2)` bis `(9)` an,
+notfalls mit dem vom Server vergebenen Namen, und versucht alle 30 Sekunden, den konfigurierten Namen zu übernehmen.
+Andere Ablehnungen des konfigurierten Namens brechen die Anmeldung weiterhin ab. `TeamSpeakServer.nickname` enthält den aktuellen Namen.
 Query ist kein normaler Voice-Client: Nicht alle Client-/Gruppen-/Rechteänderungen sind als Query-Event zugesichert.
 Autorisierung fragt `clientinfo` frisch ab; allgemeine Snapshots laufen nach 30 Sekunden ab.
 
