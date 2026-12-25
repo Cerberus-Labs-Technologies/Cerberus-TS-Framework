@@ -2,6 +2,16 @@
 
 ## 2.0.0-SNAPSHOT
 
+- Webinterface neu gestaltet: goldener Grund mit schrägen Bändern, Arbeitsfläche als Karteikarte, deren Reiter den Seitentitel trägt, dazu ein eigenes dunkles Schema in Anthrazit. Die Übersicht zeigt, wer in welchem Channel ist, und steuert laufende Musik direkt. Channel- und Gruppeneditoren sind in Bereiche geteilt, die Clientliste ist auf dem Telefon ohne seitliches Scrollen lesbar. Adressen, APIs und Rechte sind unverändert.
+
+- Für Plugin-Seiten: `--primary` ist im hellen Schema schwarz, im dunklen gold; Text darauf muss `--primary-ink` verwenden. Neue Variablen stehen in `docs/web.md`, die bisherigen gelten weiter.
+
+- Die automatisch erzeugte Titelkarte der Musik-Bots ist gold statt dunkelblau, auch als Avatar in TeamSpeak.
+
+- Musikseite: Formulare reagieren ab dem ersten Moment. Ein sehr früher Klick auf „Bot verbinden“ konnte das Formular bisher am Plugin vorbei absenden und eingegebene Passwörter in die Adresszeile schreiben.
+
+- Webinterface: Jede Seite öffnet am Anfang. Bisher blieb auf dem Telefon die Scrollposition der vorigen Seite oder des Anmeldeformulars stehen.
+
 - Wiederverbindung trotz belegtem Query-Nickname: Hält der Server nach einem Verbindungsabbruch noch die alte Sitzung (Fehler 513, bis `query_timeout`, Standard 300 Sekunden), läuft der Bot als `<Name> (2)` bis `(9)` weiter und übernimmt den konfigurierten Namen automatisch, sobald er frei ist. Bisher beendete sich der Bot nach den erlaubten Fehlversuchen.
 
 - Gespeicherte, rotierende Logdateien unter `<data.directory>/logs` mit Trennungsgrund, TeamSpeak-Fehlercode, abgelehntem Anmeldeschritt, Stacktraces, unbehandelten Fehlern und Grund des Beendens. Query-Passwort, API-Key und Voice-Passwort werden maskiert. Einstellbar über `log.directory`, `log.max.file.mb` und `log.max.files`. Die Konsole zeigt weiterhin nur kurze Meldungen.

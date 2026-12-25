@@ -176,7 +176,7 @@ werden beim Abspielen über yt-dlp aufgelöst; Playlists werden nicht automatisc
 
 Jeder Musik-Bot aktualisiert seine eigene Beschreibung und seinen Avatar automatisch.
 Die Beschreibung enthält Wiedergabestatus, Titel, Künstler, gegebenenfalls Radiosender und Lautstärke.
-Der Avatar zeigt das mitgelieferte Cover mit Titelbeschriftung; ohne Cover entsteht eine 300×300-Pixel-Titelkarte.
+Der Avatar zeigt das mitgelieferte Cover mit Titelbeschriftung; ohne Cover entsteht eine goldene 300×300-Pixel-Titelkarte.
 Pause, Laden, Werbung und Leerlauf werden ebenfalls angezeigt. Updates werden im Hintergrund zusammengefasst;
 unveränderte Bilder werden nicht erneut hochgeladen. Anzeigefehler stehen getrennt von Audiofehlern bei `!music status`.
 

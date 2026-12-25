@@ -131,6 +131,26 @@ Jede Einbindung erhält einen eigenen DOM-Host. Beim Seitenwechsel werden ihre R
 
 Ein Plugin muss Ressourcen, die es bereits vor einem fehlgeschlagenen `mount` angelegt hat, selbst freigeben. CSS sollte unter `[data-plugin-page="<plugin-id>/<page-id>"]` begrenzt werden. Plugins führen JavaScript im selben Browserkontext aus und sind vertrauenswürdiger Code; dieses SDK ist keine Sandbox für fremde oder unvertrauenswürdige Erweiterungen.
 
+## Aussehen einer Plugin-Seite
+
+Der Rahmen stellt CSS-Variablen für beide Farbschemata bereit. Wer sie verwendet, passt ohne eigene Farben und ohne eigene Regel für das dunkle Schema:
+
+| Variable | Zweck |
+| --- | --- |
+| `--foreground`, `--muted-ink` | Text und Nebentext |
+| `--card`, `--surface`, `--hover` | Karteikarte, abgesetzte Fläche, Zeiger darüber |
+| `--border`, `--input-border` | Trennlinie, Rand eines Eingabefelds |
+| `--primary`, `--primary-hover`, `--primary-ink` | Hauptaktion und ihr Text |
+| `--selection`, `--selection-ink` | ausgewählter Eintrag |
+| `--gold`, `--gold-light`, `--ink`, `--gold-ink` | Gold, helles Gold, Schwarz, Verweise |
+| `--stage`, `--stage-muted` | schwarze Bühne und ihr Nebentext |
+| `--danger-…`, `--success-…` | jeweils `bg`, `border`, `ink` |
+| `--ring` | Fokusmarkierung |
+
+Die Klasse `panel` ergibt eine abgesetzte Fläche. Die älteren Namen `--p-bg`, `--p-surface`, `--p-ink`, `--p-muted`, `--p-accent`, `--p-accent-ink`, `--p-action` und `--p-action-ink` gelten weiter.
+
+**`--primary` ist im hellen Schema schwarz und im dunklen gold.** Text darauf muss `--primary-ink` verwenden. Plugins, die dort fest Weiß eintragen, sind im dunklen Schema schlecht lesbar.
+
 ## Reproduzierbare Bedienprüfung
 
 `tools/WebPreview.java` startet die gebaute Distribution mit echten HTTP-APIs und entweder einem lokalen Query-Fixture (`fixture`) oder einer ausschließlich lesenden TS6-Verbindung ohne Plugins (`live`). Die tatsächlichen Welcome- und Musik-JARs werden nur im Fixture-Modus geladen. Die Voice-Verbindungen des Musikdienstes werden dort durch lokale Testverbindungen ersetzt; FFmpeg und die HTTP-APIs bleiben echt. Der Fixture-Modus lädt `AdministrationFixture` aus den Testklassen; seine Channels, Gruppen und Rechte bleiben vollständig lokal. Der Harness schreibt seine auf acht Stunden begrenzten Testtokens in eine private temporäre Datei und gibt ausschließlich deren Pfad aus.
@@ -149,7 +169,7 @@ Die Harness-Konsole mit `stop` beenden. Der ausgegebene Metadatenpfad ist das er
 
 Für angemeldete Taste-Aufnahmen hängt sich `web/scripts/shoot-auth.mjs` ausschließlich an den vom unveränderten Taste-Skript gestarteten Browser und bedient das normale Loginformular. Ein frisches Profil pro Aufnahme verhindert Verwechslungen mit wiederhergestellten Tabs. Nach gespeicherter PNG schließt der Helfer ausschließlich diesen Browser. Dessen PID stammt aus seiner eigenen CDP-Sitzung; ein beim Abschluss hängender Prozess wird nach fünf Sekunden gezielt beendet. Erst nach bestätigtem Browserende wird gegebenenfalls der zurückgebliebene zugehörige Nodeprozess beendet. Er verändert weder Anwendung noch Prüftool und startet keinen zweiten Browser. Metadaten, Browserprofile und Aufnahmen bleiben lokale QA-Artefakte.
 
-Diese Funktionstests ersetzen weder visuelle Prüfung noch die Prüfung jeder künftigen Plugin-Seite. Taste-Auswahl und Darstellungsnachweise stehen in [web/DESIGN.md](../web/DESIGN.md).
+Diese Funktionstests ersetzen weder visuelle Prüfung noch die Prüfung jeder künftigen Plugin-Seite. Gestaltungsregeln stehen in [web/DESIGN.md](../web/DESIGN.md), Bilder und Ergebnisse im [Nachweis](web-gold-redesign-validation.md).
 
 `web/scripts/music-check.mjs <metadata.json> <report.json>` prüft zusätzlich die Musiksteuerung mit tatsächlicher lokaler WAV-Dekodierung, Bot-Lebenszyklus, Lesetoken, Polling und sechs Bildschirmbreiten. Dieser mutierende Test akzeptiert ausschließlich den Fixture-Modus. FFmpeg muss im PATH der Vorschau liegen.
 

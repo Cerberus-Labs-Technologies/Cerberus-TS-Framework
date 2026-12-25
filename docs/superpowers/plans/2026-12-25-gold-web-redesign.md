@@ -32,9 +32,9 @@
 
 **Interfaces:** Produces `Bands()`, `Mark({name?: boolean})`, `Folder({title, position, aside, children})` mit `position` von 0 bis 1.
 
-- [ ] Prüfskripte erwarten `h1` „Übersicht“ statt „Dein Server im Überblick“; Lauf schlägt fehl
-- [ ] Gerüst, Anmeldung und Tokens bauen; `npm run check` ohne Fehler
-- [ ] `browser-check.mjs` bis zur Breitenprüfung bestanden; Commit
+- [x] Prüfskripte erwarten `h1` „Übersicht“ statt „Dein Server im Überblick“; Lauf schlägt fehl
+- [x] Gerüst, Anmeldung und Tokens bauen; `npm run check` ohne Fehler
+- [x] `browser-check.mjs` bis zur Breitenprüfung bestanden; Commit
 
 ### Task 2: Übersicht und Clients
 
@@ -42,32 +42,32 @@
 
 **Interfaces:** Produces `Overview({api, refresh, status, statusError, canControlMusic})`, `ChannelTree` mit bisherigen Eigenschaften.
 
-- [ ] Prüfungen: Kopfzeile nennt `N von 16 online`; „Status unbekannt“ genau einmal und ohne Zahl; Pause in der Übersicht ändert den Bot über die API; Lesezugang sieht die Ablehnung
-- [ ] Umsetzen, `browser-check.mjs` bestanden; Commit
+- [x] Prüfungen: Kopfzeile nennt `N von 16 online`; „Status unbekannt“ genau einmal und ohne Zahl; Pause in der Übersicht ändert den Bot über die API; Lesezugang sieht die Ablehnung
+- [x] Umsetzen, `browser-check.mjs` bestanden; Commit
 
 ### Task 3: Editoren in Bereiche teilen
 
 **Files:** Modify `web/src/components/Administration.tsx`, `web/scripts/administration-check.mjs`
 
-- [ ] Prüfungen: Bereiche per Klick und Pfeiltaste; Entwurf überlebt den Wechsel; Position und Rechte über ihren Bereich
-- [ ] `EditorSections({label, value, onChange, sections})` mit radix `Tabs` und dauerhaft eingehängten Inhalten; `administration-check.mjs` bestanden; Commit
+- [x] Prüfungen: Bereiche per Klick und Pfeiltaste; Entwurf überlebt den Wechsel; Position und Rechte über ihren Bereich
+- [x] `EditorSections({label, value, onChange, sections})` mit radix `Tabs` und dauerhaft eingehängten Inhalten; `administration-check.mjs` bestanden; Commit
 
 ### Task 4: Plugins, Konto und Musiklimit
 
 **Files:** Modify `web/src/components/{PluginsPage,WebAccountsPage,MusicBotLimit}.tsx`, `web/src/index.css`
 
-- [ ] Liste vor dem Hochladen, Kontofelder mit Abstand; `plugin-management-check.mjs` und `check_music_limit.mjs` bestanden; Commit
+- [x] Liste vor dem Hochladen, Kontofelder mit Abstand; `plugin-management-check.mjs` und `check_music_limit.mjs` bestanden; Commit
 
 ### Task 5: Musik- und Begrüßungsseite
 
 **Files:** Modify `examples/music-plugin/src/main/resources/web/{index,video}.js`, `style.css`, `examples/welcome-plugin/src/main/resources/web/style.css`
 
-- [ ] Stylesheet neu, Versal-Überzeilen entfernt, kein Blau (`grep -niE '#(1864e8|245be7|1749ce|213c6e|111a29)'` leer)
-- [ ] `music-check.mjs`, `video-check.mjs`, `check_music_artwork.mjs`, `check_music_external.mjs` bestanden; Commit
+- [x] Stylesheet neu, Versal-Überzeilen entfernt, kein Blau (`grep -niE '#(1864e8|245be7|1749ce|213c6e|111a29)'` leer)
+- [x] `music-check.mjs`, `video-check.mjs`, `check_music_artwork.mjs`, `check_music_external.mjs` bestanden; Commit
 
 ### Task 6: Nachweis und Doku
 
 **Files:** Modify `web/DESIGN.md`, `docs/web.md`, `CHANGELOG.md`; Create `docs/validation/gold-redesign/`
 
-- [ ] Kontraste gemessen, alle Prüfungen und `./gradlew test` gelaufen, Bilder in Hell, Dunkel und Telefon angesehen
-- [ ] Vorher-Nachher-Bilder ablegen, Doku anpassen, Commit, Pull Request
+- [x] Kontraste gemessen, alle Prüfungen und `./gradlew test` gelaufen, Bilder in Hell, Dunkel und Telefon angesehen
+- [x] Vorher-Nachher-Bilder ablegen, Doku anpassen, Commit, Pull Request
