@@ -58,12 +58,11 @@ async function api(
 }
 async function login(token = metadata.admin) {
   await page.locator(".auth-legacy > summary").waitFor();
-  if (await page.locator(".auth-legacy:not([open]) > summary").isVisible()) await page.locator(".auth-legacy > summary").click();
+  if (await page.locator(".auth-legacy:not([open]) > summary").isVisible())
+    await page.locator(".auth-legacy > summary").click();
   await page.getByLabel("Zugriffstoken", { exact: true }).fill(token);
   await page.getByRole("button", { name: "Mit Token anmelden" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Dein Server im Überblick",
-  );
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Übersicht");
 }
 async function navigate(name) {
   const toggle = page.getByRole("button", {
@@ -150,12 +149,15 @@ try {
     await expect(page.locator("#music-queue li")).toHaveText(["ui-test.wav"]);
     assert.equal((await api("/bots"))[0].paused, true);
   });
-  await fs.mkdir('shots', {recursive:true});
-  for (const width of [1440,390]) {
-    await page.setViewportSize({width,height:1000});
-    await page.screenshot({path:`shots/player-audio-${width}.png`,fullPage:true});
+  await fs.mkdir("shots", { recursive: true });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.screenshot({
+      path: `shots/player-audio-${width}.png`,
+      fullPage: true,
+    });
   }
-  await page.setViewportSize({width:1440,height:900});
+  await page.setViewportSize({ width: 1440, height: 900 });
   await check(
     "polling preserves unfinished input and keyboard focus",
     async () => {
@@ -179,12 +181,54 @@ try {
       await page.getByLabel("Lautstärke in %", { exact: true }).fill("25");
       await click("Lautstärke setzen");
       assert.equal((await api("/bots"))[0].volume, 25);
-      if ((await page.locator('#music-connection-details').getAttribute('open')) === null) await page.locator('#music-connection-details summary').click();
+      if (
+        (await page
+          .locator("#music-connection-details")
+          .getAttribute("open")) === null
+      )
+        await page.locator("#music-connection-details summary").click();
       await page.getByLabel("Ziel-Channel", { exact: true }).selectOption("3");
       await click("In Channel verschieben");
       await expect(page.locator("#music-notice")).toHaveText(
         "Bot-Channel aktualisiert.",
       );
+    },
+  );
+  await check(
+    "overview shows the running title and controls the same bot",
+    async () => {
+      const playing = page.getByRole("article", {
+        name: "Musik-Bot radio",
+        exact: true,
+      });
+      const button = (name) =>
+        playing.getByRole("button", { name, exact: true });
+      const logout = () =>
+        page
+          .getByRole("button", {
+            name: "Vom Webinterface abmelden",
+            exact: true,
+          })
+          .click();
+      await navigate("Übersicht");
+      await expect(playing).toContainText("ui-test.wav");
+      await button("Fortsetzen").click();
+      await expect(button("Pausieren")).toBeEnabled();
+      assert.equal((await api("/bots"))[0].paused, false);
+      await logout();
+      await login(metadata.read);
+      await button("Pausieren").click();
+      await expect(playing.getByRole("alert")).toContainText(
+        "nicht berechtigt",
+      );
+      assert.equal((await api("/bots"))[0].paused, false);
+      await logout();
+      await login();
+      await button("Pausieren").click();
+      await expect(button("Fortsetzen")).toBeEnabled();
+      assert.equal((await api("/bots"))[0].paused, true);
+      await navigate("Musik-Bots");
+      await ready();
     },
   );
   await check("resume skip and stop update queue and playback", async () => {
@@ -252,7 +296,12 @@ try {
   await check(
     "disconnect selected bot removes its actual voice connection",
     async () => {
-      if ((await page.locator('#music-connection-details').getAttribute('open')) === null) await page.locator('#music-connection-details summary').click();
+      if (
+        (await page
+          .locator("#music-connection-details")
+          .getAttribute("open")) === null
+      )
+        await page.locator("#music-connection-details summary").click();
       await click("Bot entfernen");
       await expect(page.locator("#music-empty")).toBeVisible();
       assert.deepEqual(await api("/bots"), []);

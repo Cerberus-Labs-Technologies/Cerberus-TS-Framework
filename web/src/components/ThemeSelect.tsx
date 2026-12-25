@@ -14,7 +14,7 @@ export function ThemeSelect() {
       document.documentElement.classList.toggle("dark", dark);
       document.documentElement.dataset.themeChoice = theme;
       document.documentElement.style.colorScheme = dark ? "dark" : "light";
-      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#111722" : "#ffffff");
+      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#1d1d1b" : "#dfac34");
     };
     const changed = (event: StorageEvent) => {
       if (event.key === "cerberus-theme" || event.key === null) setTheme(valid(event.newValue));

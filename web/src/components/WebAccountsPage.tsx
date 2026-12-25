@@ -96,7 +96,7 @@ export function WebAccountsPage({
         <div className="panel-heading">
           <h2>Mein Konto</h2>
           <span className="text-sm text-muted-foreground">
-            {session.user.username} · {roleName(session.user.role)}
+            {session.user.username}, {roleName(session.user.role)}
           </span>
         </div>
         <form onSubmit={passwordChange} className="admin-body">
@@ -163,7 +163,7 @@ export function WebAccountsPage({
               auf Freigabe
             </span>
           </div>
-          <p className="admin-help px-6 pt-5">
+          <p className="admin-help accounts-intro">
             Neue Registrierungen müssen freigegeben werden. „Musiksteuerung“
             darf Audio-/Videobots bedienen, „Lesen“ nur Daten ansehen. Nur
             Administratoren verwalten Server, Plugins und Benutzer.

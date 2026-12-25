@@ -101,7 +101,7 @@ try {
         .getByRole("button", { name: "Admin-Konto erstellen", exact: true })
         .click();
       await expect(admin.getByRole("heading", { level: 1 })).toHaveText(
-        "Dein Server im Überblick",
+        "Übersicht",
       );
     },
   );
@@ -219,6 +219,52 @@ try {
       );
       await guest.reload();
       await expect(guest.locator("#music-bots")).toContainText("userbot");
+    },
+  );
+  await check(
+    "Overview offers music controls only to roles that may use them",
+    async () => {
+      const page = await guestContext.newPage();
+      let role = "MUSIC";
+      await page.route("**/api/auth/session", async (route) => {
+        const response = await route.fetch();
+        const session = await response.json();
+        session.user.role = role;
+        await route.fulfill({ response, json: session });
+      });
+      await page.route("**/api/web/music", (route) =>
+        route.fulfill({
+          json: [
+            {
+              id: "radio",
+              connected: true,
+              current: "a.wav",
+              queued: [],
+              paused: false,
+              volume: 50,
+              error: null,
+              metadata: { title: "Ein sehr langer Titel ".repeat(8) },
+              phase: "PLAYING",
+            },
+          ],
+        }),
+      );
+      await page.goto(base);
+      const bot = page.getByRole("article", { name: "Musik-Bot radio" });
+      await expect(
+        bot.getByRole("button", { name: "Pausieren" }),
+      ).toBeVisible();
+      role = "VIEWER";
+      await page.reload();
+      await expect(bot).toContainText("Ein sehr langer Titel");
+      await expect(bot.getByRole("button")).toHaveCount(0);
+      await page.setViewportSize({ width: 320, height: 640 });
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await page.close();
     },
   );
   await check(
