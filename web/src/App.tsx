@@ -11,6 +11,8 @@ import { ThemeSelect } from "@/components/ThemeSelect";
 import { PluginsPage } from "@/components/PluginsPage";
 import { ChannelEditor, GroupsPage } from "@/components/Administration";
 import { ChannelTree } from "@/components/ChannelTree";
+import { ClientsPage } from "@/components/ClientsPage";
+import { ModerationPage } from "@/components/ModerationPage";
 import { Overview } from "@/components/Overview";
 import { Bands, Folder, Mark } from "@/components/Shell";
 import { Empty, InlineError, LoadingRows } from "@/components/States";
@@ -31,8 +33,6 @@ import {
 import { cn } from "cn";
 import { useRevealEditor } from "@/lib/reveal";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Sheet,
   SheetContent,
@@ -40,14 +40,6 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import {
   Tooltip,
   TooltipContent,
@@ -64,91 +56,6 @@ import {
   type PluginPage,
   type Status,
 } from "@/lib/api";
-
-function ClientsPage({ api, refresh }: { api: Api; refresh: number }) {
-  const clients = useResource<Client[]>(api, "/api/web/clients", refresh);
-  const channels = useResource<Channel[]>(api, "/api/web/channels", refresh);
-  const [search, setSearch] = useState("");
-  const filtered = clients.data?.filter((client) =>
-    client.nickname
-      .toLocaleLowerCase("de")
-      .includes(search.toLocaleLowerCase("de")),
-  );
-  return (
-    <>
-      <div className="search-row">
-        <div className="search-field">
-          <Label htmlFor="client-search">Clients suchen</Label>
-          <Input
-            id="client-search"
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Nach Namen filtern"
-          />
-        </div>
-        {filtered && clients.data && (
-          <p className="text-muted-foreground" role="status">
-            {search
-              ? `${filtered.length} von ${clients.data.length} Clients`
-              : `${clients.data.length} ${clients.data.length === 1 ? "Client" : "Clients"}`}
-          </p>
-        )}
-      </div>
-      <InlineError message={clients.error} retry={clients.retry} />
-      {!clients.data && clients.loading ? (
-        <LoadingRows />
-      ) : filtered?.length ? (
-        <Table className="clients-table">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Client</TableHead>
-              <TableHead>Channel</TableHead>
-              <TableHead>Servergruppen</TableHead>
-              <TableHead className="text-right">Client-ID</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filtered.map((client) => (
-              <TableRow key={client.id}>
-                <TableCell>
-                  <span className="flex min-w-0 items-center gap-3">
-                    <span className="client-initial" aria-hidden="true">
-                      {client.nickname.slice(0, 1).toUpperCase()}
-                    </span>
-                    <span className="client-nickname">{client.nickname}</span>
-                  </span>
-                </TableCell>
-                <TableCell data-label="Channel">
-                  {channels.data?.find(
-                    (channel) => channel.id === client.channelId,
-                  )?.name ?? `#${client.channelId}`}
-                </TableCell>
-                <TableCell data-label="Servergruppen">
-                  {client.serverGroups.map((group) => `#${group}`).join(", ") ||
-                    "Keine"}
-                </TableCell>
-                <TableCell data-label="Client-ID" className="text-right">
-                  {client.id}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      ) : (
-        <Empty
-          title={
-            search ? "Kein Client passt zur Suche" : "Keine Clients verbunden"
-          }
-        >
-          {search
-            ? "Versuche einen anderen Namen."
-            : "Verbundene Benutzer und Voice-Bots erscheinen hier. Query-Verbindungen sind ausgeblendet."}
-        </Empty>
-      )}
-    </>
-  );
-}
 
 function ChannelsPage({ api, refresh }: { api: Api; refresh: number }) {
   const channels = useResource<Channel[]>(api, "/api/web/channels", refresh);
@@ -252,6 +159,8 @@ const descriptions: Record<string, string> = {
   "/clients": "Benutzer und Voice-Bots auf deinem TeamSpeak-Server.",
   "/channels": "Channels anlegen, einsortieren und ihre Rechte verwalten.",
   "/groups": "Server- und Channelgruppen, ihre Rechte und Mitglieder.",
+  "/moderation":
+    "Banns aufheben und nachsehen, wer im Webinterface was geändert hat.",
   "/account": "Dein Passwort und die Zugänge zur Weboberfläche.",
   "/plugins": "Erweiterungen deiner Cerberus-Instanz.",
 };
@@ -298,11 +207,13 @@ function Workspace({
       setNotice({ text, kind }),
     [],
   );
+  const canAdminister = !session || session.user.role === "ADMIN";
   const navigation = [
     { path: "/", label: "Übersicht" },
     { path: "/clients", label: "Clients" },
     { path: "/channels", label: "Channels" },
     { path: "/groups", label: "Gruppen" },
+    ...(canAdminister ? [{ path: "/moderation", label: "Moderation" }] : []),
     { path: "/plugins", label: "Plugins" },
     ...(session
       ? [
@@ -530,7 +441,7 @@ function Workspace({
             ) : pluginPage ? (
               <PluginView
                 page={pluginPage}
-                canAdminister={!session || session.user.role === "ADMIN"}
+                canAdminister={canAdminister}
                 api={api}
                 notify={notify}
                 refresh={refresh}
@@ -551,11 +462,17 @@ function Workspace({
                 }
               />
             ) : path === "/clients" ? (
-              <ClientsPage api={api} refresh={refresh} />
+              <ClientsPage
+                api={api}
+                refresh={refresh}
+                canAdminister={canAdminister}
+              />
             ) : path === "/channels" ? (
               <ChannelsPage api={api} refresh={refresh} />
             ) : path === "/groups" ? (
               <GroupsPage api={api} refresh={refresh} />
+            ) : path === "/moderation" && canAdminister ? (
+              <ModerationPage api={api} refresh={refresh} />
             ) : path === "/plugins" ? (
               <PluginsPage
                 api={api}
