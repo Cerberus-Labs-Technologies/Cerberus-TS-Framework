@@ -24,7 +24,7 @@ Its license and copyright notices are in docs/licenses/concentus-LICENSE.txt.
 FFmpeg and yt-dlp are external programs supplied by the operator; their binaries
 are not bundled in this distribution.
 
-Persistence uses Hibernate ORM 7.4.17.Final and HikariCP 7.1.0 under Apache-2.0,
+Persistence uses Hibernate ORM 7.4.18.Final and HikariCP 7.1.0 under Apache-2.0,
 and ClassGraph 5.0.0 by Luke Hutchison under MIT. Their licenses are in
 docs/licenses/{hibernate,HikariCP,classgraph}-LICENSE.txt.
 The unmodified MariaDB Connector/J 4.0.0 is supplied as a separate runtime JAR

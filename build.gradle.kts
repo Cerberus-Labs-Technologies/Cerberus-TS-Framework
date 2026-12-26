@@ -203,25 +203,25 @@ dependencies {
 
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("io.github.jaredmdobson:concentus:1.0.2")
-    implementation("com.github.mwiede:jsch:2.28.8")
-    implementation("com.fasterxml.jackson.core:jackson-databind:2.23.0")
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.23.0")
-    implementation("org.eclipse.angus:angus-mail:2.0.4")
+    implementation("com.github.mwiede:jsch:2.28.10")
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.23.1")
+    implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.23.1")
+    implementation("org.eclipse.angus:angus-mail:2.0.5")
     implementation("org.yaml:snakeyaml:2.7")
 
     api("jakarta.persistence:jakarta.persistence-api:3.2.0")
 
-    implementation("org.hibernate.orm:hibernate-core:7.4.17.Final")
+    implementation("org.hibernate.orm:hibernate-core:7.4.18.Final")
     implementation("com.zaxxer:HikariCP:7.1.0")
     implementation("io.github.classgraph:classgraph:5.0.0")
 
     runtimeOnly("org.mariadb.jdbc:mariadb-java-client:4.0.0")
 
     testImplementation(kotlin("test-junit5"))
-    testImplementation("org.junit.jupiter:junit-jupiter:5.14.1")
-    testImplementation("org.apache.sshd:sshd-core:2.16.0")
-    testImplementation("com.h2database:h2:2.4.240")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.14.1")
+    testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
+    testImplementation("org.apache.sshd:sshd-core:2.21.0")
+    testImplementation("com.h2database:h2:2.6.260")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3")
 }
 
 // ==========================================
@@ -230,6 +230,8 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // Otherwise a @Test method that returns a value is skipped without failing the build.
+    systemProperty("junit.platform.discovery.issue.severity.critical", "WARNING")
 
     dependsOn(
         ":examples:welcome-plugin:jar",
