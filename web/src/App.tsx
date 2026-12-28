@@ -10,6 +10,7 @@ import { ApiError } from "@/lib/api";
 import { ThemeSelect } from "@/components/ThemeSelect";
 import { PluginsPage } from "@/components/PluginsPage";
 import { ChannelEditor, GroupsPage } from "@/components/Administration";
+import { BotPermissionsPage } from "@/components/BotPermissionsPage";
 import { ChannelTree } from "@/components/ChannelTree";
 import { ClientsPage } from "@/components/ClientsPage";
 import { ModerationPage } from "@/components/ModerationPage";
@@ -159,6 +160,8 @@ const descriptions: Record<string, string> = {
   "/clients": "Benutzer und Voice-Bots auf deinem TeamSpeak-Server.",
   "/channels": "Channels anlegen, einsortieren und ihre Rechte verwalten.",
   "/groups": "Server- und Channelgruppen, ihre Rechte und Mitglieder.",
+  "/bot-permissions":
+    "Wer welche Chat-Befehle des Bots nutzen darf. Unabhängig von den TeamSpeak-Rechten.",
   "/moderation":
     "Banns aufheben und nachsehen, wer im Webinterface was geändert hat.",
   "/account": "Dein Passwort und die Zugänge zur Weboberfläche.",
@@ -213,7 +216,12 @@ function Workspace({
     { path: "/clients", label: "Clients" },
     { path: "/channels", label: "Channels" },
     { path: "/groups", label: "Gruppen" },
-    ...(canAdminister ? [{ path: "/moderation", label: "Moderation" }] : []),
+    ...(canAdminister
+      ? [
+          { path: "/bot-permissions", label: "Bot-Rechte" },
+          { path: "/moderation", label: "Moderation" },
+        ]
+      : []),
     { path: "/plugins", label: "Plugins" },
     ...(session
       ? [
@@ -471,6 +479,8 @@ function Workspace({
               <ChannelsPage api={api} refresh={refresh} />
             ) : path === "/groups" ? (
               <GroupsPage api={api} refresh={refresh} />
+            ) : path === "/bot-permissions" && canAdminister ? (
+              <BotPermissionsPage api={api} refresh={refresh} />
             ) : path === "/moderation" && canAdminister ? (
               <ModerationPage api={api} refresh={refresh} />
             ) : path === "/plugins" ? (

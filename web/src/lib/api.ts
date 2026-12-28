@@ -65,6 +65,16 @@ export type Client = { id: number; channelId: number; databaseId: number | null;
 export type Channel = { id: number; parentId: number; name: string; order: number | null; clients: number | null }
 export type Ban = { id: number; uniqueId: string | null; ip: string | null; name: string | null; myTeamSpeakId: string | null; nickname: string | null; reason: string; invoker: string | null; createdAt: number | null; seconds: number }
 export type AuditEntry = { time: number; actor: string; action: string; detail: string | null; confirmed: boolean }
+export type BotRight = { name: string; value: number }
+export type BotCommand = { name: string; description: string; permission: string | null; minimum: number }
+export type BotPerson = { uniqueId: string; nickname: string | null; fixed: boolean; permissions: BotRight[]; groups: string[] }
+export type BotGroup = { id: string; permissions: BotRight[]; parents: string[]; serverGroup: number | null; members: string[] }
+export type BotPermissions = { prefix: string; commands: BotCommand[]; people: BotPerson[]; groups: BotGroup[] }
+/** `groups` leads from a group of the person to the one that holds `entry`; empty for an entry of their own. */
+export type BotAccess = {
+  nickname: string | null; complete: boolean; groups: { id: string; direct: boolean }[]
+  commands: { name: string; allowed: boolean; value: number | null; entry: string | null; groups: string[] }[]
+}
 export type Plugin = {
   id: string; name: string; version: string; description: string; authors: string[]
   filename: string; enabled: boolean; loaded: boolean; state: string

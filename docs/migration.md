@@ -68,7 +68,7 @@ Für Profile, Tokens und sonstige Daten kann dasselbe Datenverzeichnis weiterver
 
 Die lokale Konsole kann `grant <UID> moderation.move 1` ausführen.
 Für eine Gruppe: `group-create moderators`, `group-link moderators <TS-Servergruppen-ID>`;
-Gruppenrechte über `PermissionService.grantGroup` setzen.
+Gruppenrechte im Webinterface unter [Bot-Rechte](web.md#bot-rechte-verwalten) oder über `PermissionService.grantGroup` setzen.
 
 ## Offene Arbeit und bewusste Grenzen
 

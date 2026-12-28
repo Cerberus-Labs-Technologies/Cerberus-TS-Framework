@@ -56,7 +56,8 @@ class CommandService @JvmOverloads constructor(private val server: TeamSpeakServ
     private val localization: LocalizationService? = null) {
     private class Entry(val name: String, val description: String, val permission: String?,
         val permissionMessage: String, val execute: (CommandContext) -> Unit, val minimum: Int = 1,
-        val specification: CommandSpec? = null, val active: AtomicBoolean = AtomicBoolean(true), val available: () -> Boolean = { true })
+        val specification: CommandSpec? = null, val active: AtomicBoolean = AtomicBoolean(true), val available: () -> Boolean = { true },
+        val console: Boolean = false)
     @Volatile private var commands: Map<String, Entry> = emptyMap()
     val matchers = MatcherRegistry()
     val users = UserService(server)
@@ -69,6 +70,9 @@ class CommandService @JvmOverloads constructor(private val server: TeamSpeakServ
         val entry = Entry(name, description, permission, permissionMessage, execute)
         return install(entry, listOf(name), false)
     }
+    /** For commands that refuse every chat user, whatever their permissions. */
+    internal fun registerConsole(name: String, description: String, permission: String, execute: (CommandContext) -> Unit): AutoCloseable =
+        install(Entry(name, description, permission, "Permission denied.", execute, console = true), listOf(name), false)
     fun register(spec: CommandSpec): AutoCloseable = registerCommand(spec)
     @JvmOverloads fun registerCommand(spec: CommandSpec, replace: Boolean = false, available: () -> Boolean = { true }): AutoCloseable {
         val compiled = CommandMatching(spec, matchers)
@@ -91,6 +95,11 @@ class CommandService @JvmOverloads constructor(private val server: TeamSpeakServ
     fun unregisterCommand(spec: CommandSpec) { commands.values.firstOrNull { it.specification === spec }?.let(::remove) }
     fun getCommand(name: String): CommandSpec? = commands[name.lowercase(java.util.Locale.ROOT)]?.specification
     fun getCommands(): List<CommandSpec> = commands.values.mapNotNull { it.specification }.distinct().sortedBy { it.name }
+
+    internal data class Requirement(val name: String, val description: String, val permission: String?, val minimum: Int)
+    /** What the commands demand that chat users can run right now. Plugins may check further permissions on their own. */
+    internal fun requirements(): List<Requirement> = commands.values.distinct().filter { it.available() && !it.console }
+        .map { Requirement(it.name, it.description, it.permission, it.minimum) }.sortedBy { it.name }
 
     fun handle(event: TextMessage) {
         if (event.message.startsWith(prefix)) ChatPriority.run { answer(event) }

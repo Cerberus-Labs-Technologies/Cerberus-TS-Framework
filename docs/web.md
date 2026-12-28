@@ -101,7 +101,7 @@ Gründe dürfen 80 Zeichen haben; längere kürzt TeamSpeak ohne Hinweis, deshal
 
 **Moderation** enthält die Bannliste und das Protokoll. Ein Bann mit IP-Sperre besteht auf dem Server aus zwei Regeln. Die Liste zeigt sie als einen Eintrag und **Aufheben** entfernt beide, denn eine übrig gebliebene Regel sperrt weiter.
 
-Das **Protokoll** nennt zu jeder Änderung im Webinterface Zeitpunkt, Web-Konto, Aktion und Ziel: Moderation, Channels, Gruppen, Rechte, Plugins, Bot-Limit und Web-Konten. Zugriffe mit einem API-Token stehen als `API-Token` darin. Abgelehnte Aktionen, Anmeldungen, Registrierungen, Änderungen am eigenen Passwort und die Steuerung der Musik- und Videobots fehlen; ebenso Änderungen, die am Webinterface vorbei im TeamSpeak-Client erfolgen. Antwortet der Server nicht, erhält der Eintrag den Hinweis, das Ergebnis zu prüfen. Passwörter und Tokens werden nicht gespeichert, Anstupsnachrichten und Gründe schon. Es bleiben die letzten 1000 Einträge erhalten, in `<data.directory>/web/audit.jsonl`, auf POSIX-Systemen mit Modus `0600`.
+Das **Protokoll** nennt zu jeder Änderung im Webinterface Zeitpunkt, Web-Konto, Aktion und Ziel: Moderation, Channels, Gruppen, Rechte, Bot-Rechte, Plugins, Bot-Limit und Web-Konten. Zugriffe mit einem API-Token stehen als `API-Token` darin. Abgelehnte Aktionen, Anmeldungen, Registrierungen, Änderungen am eigenen Passwort und die Steuerung der Musik- und Videobots fehlen; ebenso Änderungen, die am Webinterface vorbei im TeamSpeak-Client erfolgen. Antwortet der Server nicht, erhält der Eintrag den Hinweis, das Ergebnis zu prüfen. Passwörter und Tokens werden nicht gespeichert, Anstupsnachrichten und Gründe schon. Es bleiben die letzten 1000 Einträge erhalten, in `<data.directory>/web/audit.jsonl`, auf POSIX-Systemen mit Modus `0600`.
 
 | Methode | Pfad unter `/api/web` | Wirkung |
 | --- | --- | --- |
@@ -118,6 +118,36 @@ TeamSpeak vergibt Client-IDs neu, sobald jemand geht. Deshalb verlangt jede Akti
 Bannliste und Protokoll enthalten IP-Adressen und Namen und sind für die Rollen Lesen und Musiksteuerung gesperrt (HTTP 403). **API-Tokens richten sich allein nach ihrem Pfad:** Ein Token mit `GET /api/web/*` kann beides lesen.
 
 Die Query-Verbindung benötigt `i_client_poke_power`, `i_client_move_power`, `i_client_kick_from_channel_power`, `i_client_kick_from_server_power`, `i_client_ban_power`, `b_client_ban_create`, `i_client_ban_max_bantime`, `b_client_ban_list` und `b_client_ban_delete`, für IP-Sperren zusätzlich `b_client_remoteaddress_view`. `serveradmin` besitzt sie normalerweise.
+
+## Bot-Rechte verwalten
+
+**Bot-Rechte** regelt, wer welche Chat-Befehle des Bots nutzen darf. Diese Rechte gehören dem Framework: Sie ändern weder TeamSpeak-Rechte noch Web-Konten. Nur Administratoren sehen die Seite. Änderungen gelten sofort und stehen im Protokoll unter **Moderation**.
+
+**Personen** zeigt alle mit eigenen Rechten oder Gruppen, danach wer sonst verbunden ist. Andere öffnet **Person per ID öffnen** über die eindeutige ID; sie muss dem TeamSpeak-Server bekannt sein. Der Bereich **Befehle** zeigt, was die Person im Chat tatsächlich nutzen darf und welcher Eintrag das entscheidet. Befehle, die nur in der lokalen Konsole funktionieren, fehlen dort.
+
+**Gruppen** bündeln Rechte für ihre Mitglieder. Unter **Allgemein** lässt sich eine Gruppe mit einer TeamSpeak-Servergruppe verknüpfen: Ihre Rechte gelten dann für alle darin, und wer Leute in diese Servergruppe aufnimmt, vergibt damit auch die Bot-Rechte. Die Standardgruppe des Servers, meist **Guest**, umfasst alle ohne andere Gruppe. Außerdem kann eine Gruppe die Rechte einer anderen übernehmen.
+
+Die Auswahl enthält die Rechte, die geladene Befehle verlangen. Plugins können weitere prüfen; dafür gibt es **Anderes Recht eingeben**. `beispiel.*` gilt für alles, was mit `beispiel.` beginnt, `*` für alles. So wird entschieden:
+
+1. Eigene Einträge der Person gehen vor allen Gruppen.
+2. Der genaue Name geht vor `beispiel.*`, das geht vor `*`.
+3. Widersprechen sich Gruppen, gilt das Verbot.
+4. Ohne passenden Eintrag ist ein Befehl mit Recht gesperrt.
+
+Erlauben speichert den Wert 1, Verbieten den Wert 0. Verlangt ein Befehl mehr als 1, fragt das Formular nach dem Wert; auch Vollzugriff mit dem Wert 1 reicht für so einen Befehl nicht. Der Vollzugriff aus `CERBERUS_ADMIN_UID` wird bei jedem Start neu gesetzt und lässt sich deshalb nur in der Konfiguration ändern.
+
+| Methode | Pfad unter `/api/web` | Wirkung |
+| --- | --- | --- |
+| GET | `/bot-permissions` | `prefix`, `commands` mit verlangtem Recht und Mindestwert, `people`, `groups` |
+| GET | `/bot-permissions/access?uniqueId=…` | Gruppen und nutzbare Befehle einer Person mit `value`, `entry` und dem Weg über `groups`; `complete` ist ohne TeamSpeak-Verbindung `false` |
+| PUT / DELETE | `/bot-permissions/people/permissions` | `uniqueId`, `permission`, beim Setzen `value` |
+| PUT / DELETE | `/bot-permissions/people/groups` | `uniqueId`, `group` |
+| POST / DELETE | `/bot-permissions/groups` | `group` |
+| PUT / DELETE | `/bot-permissions/groups/permissions` | `group`, `permission`, beim Setzen `value` |
+| PUT / DELETE | `/bot-permissions/groups/parents` | `group` übernimmt Rechte von `parent` |
+| PUT | `/bot-permissions/groups/server-group` | `group`, `serverGroup` (normale Servergruppe oder `null`) |
+
+IDs und Namen stehen im Body oder in der Abfrage, weil eindeutige IDs Schrägstriche enthalten können. Für die Rollen Lesen und Musiksteuerung ist alles davon gesperrt (HTTP 403). **API-Tokens richten sich allein nach ihrem Pfad:** Ein Token mit `PUT /api/web/*` kann Bot-Rechte vergeben.
 
 ## Seite aus einem Paper-artigen Plugin registrieren
 
@@ -207,6 +237,8 @@ Diese Funktionstests ersetzen weder visuelle Prüfung noch die Prüfung jeder k�
 `web/scripts/administration-check.mjs <metadata.json> <report.json>` prüft Channel-/Gruppenformulare, Rechte, Zuweisungen, Speicherkonflikte, Lesetokens und sechs Bildschirmbreiten gegen das lokale Fixture. Der mutierende Prüfer lehnt den Live-Modus ab.
 
 `web/scripts/moderation-check.mjs <metadata.json> <report.json>` prüft Anstupsen, Verschieben, Kicken, Bannen, Bannliste, Protokoll, Lesetokens und sechs Bildschirmbreiten. Es verändert die Clients des Fixtures und braucht deshalb einen frisch gestarteten.
+
+`web/scripts/bot-permissions-check.mjs <metadata.json> <report.json>` prüft Rechte und Gruppen von Personen, Gruppen mit Übernahme und Servergruppe, die Anzeige der nutzbaren Befehle, Protokoll, Lesetokens und sechs Bildschirmbreiten. Es braucht einen frisch gestarteten Fixture.
 
 Für einen ausdrücklich freigegebenen TS6-Testserver lässt sich der Probeaufruf aus `tools/WebAdministrationLive.java` reproduzieren:
 
