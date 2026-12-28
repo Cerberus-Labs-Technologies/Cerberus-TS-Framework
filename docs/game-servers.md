@@ -55,7 +55,7 @@ Wer freigeschaltet ist, wählt eine Vorlage, vergibt einen Namen und füllt die 
 | Konsole | Ausgabe mitlesen, Befehle senden, starten, stoppen, neu starten. Hängt ein Server beim Stoppen, erscheint **Sofort beenden**. |
 | Dateien | Textdateien bis 4 MB bearbeiten, hochladen, herunterladen, umbenennen, verschieben, packen, entpacken, löschen |
 | Backups | erstellen, herunterladen, wiederherstellen, löschen, bis zur Zahl aus der Vorlage |
-| Einstellungen | Name, Laufzeitumgebung und freigegebene Einstellungen, neu installieren, löschen |
+| Einstellungen | Name, Laufzeitumgebung und freigegebene Einstellungen, neu installieren |
 
 **Minecraft-EULA:** Der erste Start eines Minecraft-Servers endet an der fehlenden Zustimmung zur EULA von Mojang. Die Konsole zeigt dann **Zustimmen und starten**. War beim ersten Start niemand auf der Seite, erscheint die Frage nach einem Klick auf **Starten**.
 
@@ -63,7 +63,7 @@ Wer freigeschaltet ist, wählt eine Vorlage, vergibt einen Namen und füllt die 
 
 **Wiederherstellen** stoppt den Server ebenfalls. Auf Wunsch löscht es vorher alle Dateien, sonst bleiben solche stehen, die nicht im Backup sind.
 
-**Löschen** entfernt Server, Dateien und Backups endgültig und verlangt den genauen Namen.
+**Server löschen** steht an jeder Karte neben Starten und Stoppen. Es entfernt Server, Dateien und Backups endgültig und verlangt den genauen Namen.
 
 ## Als Administrator
 

@@ -410,7 +410,7 @@ function drawRest(host, data, { api, refresh }) {
     ...[
       [
         "Noch niemandem zugewiesen",
-        "Diese Server gehören im Panel dem technischen Benutzer, stehen hier aber noch bei keinem Konto.",
+        "Diese Server gehören im Panel dem technischen Benutzer, stehen hier aber noch bei keinem Konto. Löschen lassen sie sich nur im Panel.",
         unassigned,
       ],
       [

@@ -308,6 +308,9 @@
     justify-content: space-between;
     gap: 14px 24px;
   }
+  & .game-removal:not(:empty) {
+    margin-top: 20px;
+  }
   & .game-server-name {
     flex: 1 1 300px;
     min-width: 0;

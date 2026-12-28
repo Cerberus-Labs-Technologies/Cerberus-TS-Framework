@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-28T12:23:02.404Z",
+  "checkedAt": "2026-12-28T19:18:16.608Z",
   "results": [
     {
       "name": "the setup names what is wrong with a key",
@@ -74,7 +74,7 @@
       "passed": true
     },
     {
-      "name": "deleting needs the exact name",
+      "name": "a server is deleted from its card, by its exact name",
       "passed": true
     },
     {
