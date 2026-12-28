@@ -62,6 +62,7 @@ class CerberusBot @JvmOverloads constructor(val config: BotConfig,
         services.register(TaskService::class.java, tasks)
         services.register(RestService::class.java, rest)
         web?.let { services.register(labs.cerberus.ts.web.WebInterfaceService::class.java, it) }
+        webAccounts?.let { services.register(labs.cerberus.ts.web.WebAccounts::class.java, it) }
         services.register(DatabaseService::class.java, database)
         services.register(LocalizationService::class.java, localization)
         services.register(MailTransports::class.java, mailTransports)

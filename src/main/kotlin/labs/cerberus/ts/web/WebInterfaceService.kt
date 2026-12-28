@@ -15,7 +15,8 @@ data class PluginWebPage(val plugin: String, val pluginName: String, val id: Str
 /** Plugin UI bundles are explicit allowlists, served locally; no external script URL is accepted. */
 class WebInterfaceService(private val rest: RestService, bundle: Map<String, WebAsset> = bundledAssets()) : AutoCloseable {
     private val scope = ResourceScope()
-    private val registrations = linkedMapOf<String, Pair<PluginWebPage, ResourceScope>>()
+    private class Registration(val page: PluginWebPage, val scope: ResourceScope, val visibleTo: ((WebAccounts.User) -> Boolean)?)
+    private val registrations = linkedMapOf<String, Registration>()
     private val closed = AtomicBoolean()
     init {
         require(bundle.keys.all(::safePath)) { "Invalid built web asset path" }
@@ -29,16 +30,27 @@ class WebInterfaceService(private val rest: RestService, bundle: Map<String, Web
             require(safePath(path)) { "Invalid built web asset path" }
             scope.own(rest.publicRoute("GET", "/$path") { assetResponse(asset) })
         }
-        scope.own(rest.route("GET", "/api/web/pages") { RestResponse(body = pages()) })
+        scope.own(rest.route("GET", "/api/web/pages") { RestResponse(body = pages(it.webUser)) })
         } catch (error: Throwable) {
             try { scope.close() } catch (cleanup: Throwable) { error.addSuppressed(cleanup) }
             throw error
         }
     }
-    @Synchronized fun pages(): List<PluginWebPage> = registrations.values.map { it.first }.sortedWith(compareBy<PluginWebPage> { it.order }.thenBy { it.plugin }.thenBy { it.id })
+    @Synchronized fun pages(): List<PluginWebPage> = sorted(registrations.values)
+    /** What the navigation offers. A page with its own rule needs an account to ask about, so tokens do not see it. */
+    private fun pages(user: WebAccounts.User?): List<PluginWebPage> {
+        val candidates = synchronized(this) { registrations.values.toList() }
+        return sorted(candidates.filter { entry ->
+            if (user == null) entry.visibleTo == null
+            else WebAccounts.allowed(user, "GET", "/api/plugins/${entry.page.plugin}/") && entry.visibleTo?.invoke(user) != false
+        })
+    }
+    private fun sorted(entries: Collection<Registration>) = entries.map { it.page }.sortedWith(compareBy<PluginWebPage> { it.order }.thenBy { it.plugin }.thenBy { it.id })
 
+    fun register(pluginId: String, pluginName: String, page: WebPage, assets: Map<String, String>, resource: (String) -> InputStream?): AutoCloseable =
+        register(pluginId, pluginName, page, assets, null, resource)
     @Synchronized fun register(pluginId: String, pluginName: String, page: WebPage, assets: Map<String, String>,
-        resource: (String) -> InputStream?): AutoCloseable {
+        visibleTo: ((WebAccounts.User) -> Boolean)?, resource: (String) -> InputStream?): AutoCloseable {
         check(!closed.get()) { "Web interface is closed" }
         require(pluginId.matches(Regex("[a-z][a-z0-9_.-]*")) && page.id.matches(Regex("[a-z][a-z0-9-]*")))
         require(page.title.isNotBlank() && page.title.length <= 100 && page.description.length <= 500)
@@ -65,16 +77,16 @@ class WebInterfaceService(private val rest: RestService, bundle: Map<String, Web
         try {
             content.forEach { (path, asset) -> owned.own(rest.publicRoute("GET", prefix + path) { assetResponse(asset) }) }
             val entry = PluginWebPage(pluginId, pluginName, page.id, page.title, page.description, prefix + page.module, page.stylesheet?.let { prefix + it }, page.order)
-            registrations[key] = entry to owned
+            registrations[key] = Registration(entry, owned, visibleTo)
         } catch (e: Throwable) { try { owned.close() } catch (cleanup: Exception) { e.addSuppressed(cleanup) }; throw e }
         return AutoCloseable { synchronized(this) {
-            if (registrations[key]?.second === owned) { registrations.remove(key); owned.close() }
+            if (registrations[key]?.scope === owned) { registrations.remove(key); owned.close() }
         } }
     }
     @Synchronized override fun close() {
         if (!closed.compareAndSet(false, true)) return
         var failure: Exception? = null
-        (registrations.values.map { it.second }.asReversed() + scope).forEach { resource ->
+        (registrations.values.map { it.scope }.asReversed() + scope).forEach { resource ->
             try { resource.close() } catch (e: Exception) { if (failure == null) failure = e else failure.addSuppressed(e) }
         }
         registrations.clear(); failure?.let { throw it }

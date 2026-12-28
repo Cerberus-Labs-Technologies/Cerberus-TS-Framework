@@ -165,7 +165,9 @@ export function WebAccountsPage({
           </div>
           <p className="admin-help accounts-intro">
             Neue Registrierungen müssen freigegeben werden. „Musiksteuerung“
-            darf Audio-/Videobots bedienen, „Lesen“ nur Daten ansehen. Nur
+            darf Audio-/Videobots bedienen, „Lesen“ nur Daten ansehen.
+            „Gameserver“ sieht nur die Gameserver-Seite; wie viele Server ein
+            Konto erstellen darf, steht dort unter „Berechtigte“. Nur
             Administratoren verwalten Server, Plugins und Benutzer.
             Rechteänderungen beenden bestehende Sitzungen des betroffenen
             Kontos.
@@ -253,6 +255,7 @@ function AccountRow({
           >
             <option value="VIEWER">Lesen</option>
             <option value="MUSIC">Musiksteuerung</option>
+            <option value="GAMESERVER">Gameserver</option>
             <option value="ADMIN">Administrator</option>
           </select>
         </label>

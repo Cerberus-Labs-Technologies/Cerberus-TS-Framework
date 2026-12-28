@@ -183,9 +183,15 @@ function Workspace({
 }) {
   const api = useMemo(() => createApi(auth), [auth]);
   const [refresh, setRefresh] = useState(0);
-  const status = useResource<Status>(api, "/api/web/status", refresh);
+  // This role knows its game servers and its own account, nothing about the TeamSpeak server.
+  const limited = session?.user.role === "GAMESERVER";
+  const status = useResource<Status>(
+    api,
+    limited ? undefined : "/api/web/status",
+    refresh,
+  );
   const pages = useResource<PluginPage[]>(api, "/api/web/pages", refresh);
-  const [path, setPath] = useState(location.hash.slice(1) || "/");
+  const [hash, setHash] = useState(location.hash.slice(1) || "/");
   const [menuOpen, setMenuOpen] = useState(false);
   const mobileSidebar = useRef<HTMLDivElement>(null);
   const [notice, setNotice] = useState<{
@@ -194,12 +200,22 @@ function Workspace({
   }>();
   useEffect(() => {
     const update = () => {
-      setPath(location.hash.slice(1) || "/");
+      setHash(location.hash.slice(1) || "/");
       setMenuOpen(false);
     };
     addEventListener("hashchange", update);
     return () => removeEventListener("hashchange", update);
   }, []);
+  const extensions = (pages.data ?? []).map((page) => ({
+    page,
+    path: `/plugins/${page.plugin}/${page.id}`,
+  }));
+  const path =
+    !limited ||
+    hash === "/account" ||
+    extensions.some((item) => item.path === hash)
+      ? hash
+      : (extensions[0]?.path ?? (pages.data ? "/account" : "/"));
   // Without this, a page keeps the scroll offset of the previous page or the login form.
   // The braces matter: newer browsers return a promise, which React would take for a cleanup.
   useLayoutEffect(() => {
@@ -212,17 +228,21 @@ function Workspace({
   );
   const canAdminister = !session || session.user.role === "ADMIN";
   const navigation = [
-    { path: "/", label: "Übersicht" },
-    { path: "/clients", label: "Clients" },
-    { path: "/channels", label: "Channels" },
-    { path: "/groups", label: "Gruppen" },
+    ...(limited
+      ? []
+      : [
+          { path: "/", label: "Übersicht" },
+          { path: "/clients", label: "Clients" },
+          { path: "/channels", label: "Channels" },
+          { path: "/groups", label: "Gruppen" },
+        ]),
     ...(canAdminister
       ? [
           { path: "/bot-permissions", label: "Bot-Rechte" },
           { path: "/moderation", label: "Moderation" },
         ]
       : []),
-    { path: "/plugins", label: "Plugins" },
+    ...(limited ? [] : [{ path: "/plugins", label: "Plugins" }]),
     ...(session
       ? [
           {
@@ -232,14 +252,12 @@ function Workspace({
         ]
       : []),
   ];
-  const extensions = (pages.data ?? []).map((page) => ({
-    page,
-    path: `/plugins/${page.plugin}/${page.id}`,
-  }));
   const pluginPage = extensions.find((item) => item.path === path)?.page;
   const active = navigation.find((item) => item.path === path);
   const waitingForPage =
-    path.startsWith("/plugins/") && !pages.data && pages.loading;
+    (limited ? path === "/" : path.startsWith("/plugins/")) &&
+    !pages.data &&
+    pages.loading;
   const heading =
     pluginPage?.title ??
     active?.label ??
@@ -265,9 +283,11 @@ function Workspace({
         <a href="#/" aria-label="Cerberus TS Übersicht">
           <Mark />
         </a>
-        <p className="server-chip">
-          {status.data?.serverName ?? "TeamSpeak-Server"}
-        </p>
+        {!limited && (
+          <p className="server-chip">
+            {status.data?.serverName ?? "TeamSpeak-Server"}
+          </p>
+        )}
       </div>
       <nav aria-label="Hauptnavigation" className="sidebar-nav">
         {navigation.map((item) => (
@@ -283,7 +303,7 @@ function Workspace({
         ))}
         {extensions.length > 0 && (
           <>
-            <p className="nav-label">Erweiterungen</p>
+            {!limited && <p className="nav-label">Erweiterungen</p>}
             {extensions.map((item) => (
               <a
                 key={item.path}
@@ -328,10 +348,12 @@ function Workspace({
   );
   const tools = (
     <div className="sheet-tools">
-      <span className="connection-label">
-        <span className="status-dot" data-connected={connected} />
-        {connectionLabel}
-      </span>
+      {!limited && (
+        <span className="connection-label">
+          <span className="status-dot" data-connected={connected} />
+          {connectionLabel}
+        </span>
+      )}
       <Button
         variant="outline"
         aria-label="Daten aktualisieren"
@@ -456,7 +478,7 @@ function Workspace({
               />
             ) : waitingForPage ? (
               <LoadingRows />
-            ) : path === "/" ? (
+            ) : path === "/" && !limited ? (
               <Overview
                 api={api}
                 refresh={refresh}
@@ -498,7 +520,7 @@ function Workspace({
             <InlineError message={pages.error} retry={pages.retry} />
             <footer className="workspace-footer">
               <span>Cerberus TS 2.0</span>
-              <span>
+              <span hidden={limited}>
                 {status.updated
                   ? `Status abgerufen um ${status.updated.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
                   : "Status wird abgerufen"}

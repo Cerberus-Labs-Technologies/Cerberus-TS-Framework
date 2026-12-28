@@ -2,7 +2,7 @@ import { MusicBotLimit } from "@/components/MusicBotLimit";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { type Api, type PluginPage } from "@/lib/api";
+import { type Api, type PluginPage, type UploadOptions } from "@/lib/api";
 
 type Dispose = void | (() => void);
 type PluginModule = {
@@ -11,6 +11,8 @@ type PluginModule = {
 export type PluginApi = {
   version: 1;
   request<T>(path: string, options?: RequestInit): Promise<T>;
+  upload<T>(path: string, file: Blob, options?: UploadOptions): Promise<T>;
+  url(path: string): string;
   navigate(path: string): void;
   notify(message: string, kind?: "success" | "error"): void;
 };
@@ -96,22 +98,30 @@ export function PluginView({
         if (disposed) return;
         if (typeof module.mount !== "function")
           throw new Error("Dem Plugin fehlt die mount-Funktion.");
+        const address = (path: string) => {
+          if (
+            !path.startsWith("/") ||
+            path.startsWith("//") ||
+            path.includes("..")
+          )
+            throw new Error("Ungültiger Plugin-API-Pfad.");
+          return `/api/plugins/${page.plugin}${path}`;
+        };
+        const until = (signal?: AbortSignal | null) =>
+          signal ? AbortSignal.any([signal, abort.signal]) : abort.signal;
         const pluginApi: PluginApi = {
           version: 1,
-          request: (path, options = {}) => {
-            if (
-              !path.startsWith("/") ||
-              path.startsWith("//") ||
-              path.includes("..")
-            )
-              throw new Error("Ungültiger Plugin-API-Pfad.");
-            return api.request(`/api/plugins/${page.plugin}${path}`, {
+          url: address,
+          request: (path, options = {}) =>
+            api.request(address(path), {
               ...options,
-              signal: options.signal
-                ? AbortSignal.any([options.signal, abort.signal])
-                : abort.signal,
-            });
-          },
+              signal: until(options.signal),
+            }),
+          upload: (path, file, options = {}) =>
+            api.upload(address(path), file, {
+              ...options,
+              signal: until(options.signal),
+            }),
           navigate: (path) => {
             if (path.startsWith("/") && !path.startsWith("//"))
               location.hash = path;
