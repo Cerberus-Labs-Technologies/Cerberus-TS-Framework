@@ -1,6 +1,7 @@
 package labs.cerberus.ts.command
 
 import labs.cerberus.ts.event.TextMessage
+import labs.cerberus.ts.query.ChatPriority
 import labs.cerberus.ts.service.PermissionService
 import labs.cerberus.ts.teamspeak.TeamSpeakServer
 import java.util.concurrent.atomic.AtomicBoolean
@@ -92,7 +93,10 @@ class CommandService @JvmOverloads constructor(private val server: TeamSpeakServ
     fun getCommands(): List<CommandSpec> = commands.values.mapNotNull { it.specification }.distinct().sortedBy { it.name }
 
     fun handle(event: TextMessage) {
-        if (!event.message.startsWith(prefix)) return
+        if (event.message.startsWith(prefix)) ChatPriority.run { answer(event) }
+    }
+
+    private fun answer(event: TextMessage) {
         try {
             val identity = server.identity(event.clientId)
             // Ignore events belonging to an earlier occupant of a recycled client ID.
@@ -100,8 +104,11 @@ class CommandService @JvmOverloads constructor(private val server: TeamSpeakServ
             dispatch(event.message.removePrefix(prefix), event.clientId, identity.uniqueId, identity.serverGroups, identity.nickname, { permission, minimum ->
                 val current = server.identity(event.clientId)
                 current.uniqueId == identity.uniqueId && (permission == null || permissions.allows(current.uniqueId, permission, current.serverGroups, minimum))
-            }) {
-                if (server.identity(event.clientId).uniqueId == identity.uniqueId) server.privateMessage(event.clientId, it)
+            }) { message ->
+                // Plugins may answer later from a thread of their own.
+                ChatPriority.run {
+                    if (server.identity(event.clientId).uniqueId == identity.uniqueId) server.privateMessage(event.clientId, message)
+                }
             }
         } catch (e: Exception) {
             System.getLogger(javaClass.name).log(System.Logger.Level.WARNING, "Command dispatch failed: ${e.javaClass.simpleName}", e)

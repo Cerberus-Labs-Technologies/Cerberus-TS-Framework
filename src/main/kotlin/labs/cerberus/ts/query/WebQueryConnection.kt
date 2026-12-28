@@ -12,9 +12,7 @@ import java.util.concurrent.CompletionStage
 import java.util.concurrent.Flow
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.locks.ReentrantLock
 import java.util.concurrent.TimeUnit
-import kotlin.concurrent.withLock
 
 /** POST JSON avoids putting messages and command credentials into request URLs. */
 class WebQueryConnection(private val config: ConnectionConfig) : QueryConnection {
@@ -22,15 +20,15 @@ class WebQueryConnection(private val config: ConnectionConfig) : QueryConnection
         .followRedirects(HttpClient.Redirect.NEVER).build()
     private val json = ObjectMapper()
     private val open = AtomicBoolean(true)
-    private val lock = ReentrantLock()
+    /** The server counts every web request as two commands. Without notifications there are no chat commands to prefer. */
+    private val queue = CommandQueue(CommandBudget.of(config.host, config.minimumCommandInterval.multipliedBy(2), chat = false))
     private val disconnects = CopyOnWriteArrayList<(Throwable?) -> Unit>()
-    private var lastSent = 0L
     override val supportsNotifications = false
     override val isOpen get() = open.get()
 
     init { require(config.transport in setOf(QueryTransport.HTTP, QueryTransport.HTTPS)) }
 
-    override fun execute(command: QueryCommand): QueryResponse = lock.withLock {
+    override fun execute(command: QueryCommand): QueryResponse = queue.run {
         check(isOpen) { "WebQuery connection closed" }
         require(command.name !in setOf("login", "logout", "use", "quit", "help", "servernotifyregister", "servernotifyunregister") && !command.name.startsWith("ft")) {
             "${command.name} requires a persistent query session; use SSH"
@@ -49,9 +47,6 @@ class WebQueryConnection(private val config: ConnectionConfig) : QueryConnection
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(requestBody)))
         config.apiKey?.let { request.header("x-api-key", it) }
-        val delay = config.minimumCommandInterval.toNanos() - (System.nanoTime() - lastSent)
-        if (lastSent != 0L && delay > 0) TimeUnit.NANOSECONDS.sleep(delay)
-        lastSent = System.nanoTime()
         val future = client.sendAsync(request.build(), HttpResponse.BodyHandler { LimitedBodySubscriber() })
         val response = try {
             future.get(config.commandTimeout.toNanos(), TimeUnit.NANOSECONDS)
@@ -94,6 +89,7 @@ class WebQueryConnection(private val config: ConnectionConfig) : QueryConnection
 
     override fun close() {
         if (!open.compareAndSet(true, false)) return
+        queue.close()
         client.shutdownNow()
         val listeners = synchronized(disconnects) { disconnects.toList().also { disconnects.clear() } }
         listeners.forEach { it(null) }

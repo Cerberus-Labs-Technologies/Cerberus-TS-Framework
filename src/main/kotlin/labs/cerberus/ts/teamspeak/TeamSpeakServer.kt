@@ -32,7 +32,8 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
     private val connector: (ConnectionConfig) -> QueryConnection = QueryConnections::open) : AutoCloseable {
     private val connection = AtomicReference<QueryConnection?>()
     private val generation = AtomicLong()
-    private val queryActions = ReentrantLock(true)
+    /** Only for commands that change or use the channel of the Query client; the connection orders all others itself. */
+    private val ownChannel = ReentrantLock(true)
     private val queryHomeRequested = AtomicBoolean(true)
     @Volatile private var nextQueryHomeAttempt = 0L
     @Volatile var queryHomeError: String? = null; private set
@@ -54,7 +55,10 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
     val isConnected get() = connection.get()?.isOpen == true
     val supportsNotifications get() = connection.get()?.supportsNotifications == true
 
-    @Synchronized fun connect() {
+    /** Nobody can use the chat before the login is complete, so it does not have to leave places for chat commands. */
+    @Synchronized fun connect() = ChatPriority.run { establish() }
+
+    private fun establish() {
         check(connection.get() == null) { "Already connected" }
         val candidate = connector(config)
         queryHomeRequested.set(true); queryHomeError = null; nextQueryHomeAttempt = 0
@@ -185,7 +189,7 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
         if (!current.supportsNotifications || nickname == config.nickname || clock() < nextNicknameAttempt) return
         nextNicknameAttempt = clock() + NICKNAME_RETRY_NANOS
         try {
-            queryActions.withLock { current.execute(command("clientupdate", "client_nickname" to config.nickname)) }
+            current.execute(command("clientupdate", "client_nickname" to config.nickname))
             if (connection.get() !== current) return
             nickname = config.nickname
             log.log(System.Logger.Level.INFO, "Query nickname '${config.nickname}' is available again and has been restored")
@@ -197,18 +201,23 @@ class TeamSpeakServer(val config: ConnectionConfig, private val events: EventBus
         }
     }
 
-    fun execute(command: QueryCommand): QueryResponse = queryActions.withLock {
-        val current = connection.get() ?: throw QueryDisconnectedException()
-        try { current.execute(command) }
-        finally {
-            // TeamSpeak may move the creating Query client into the new channel.
-            // Keep the response/exception intact: callers still need a created channel's ID.
-            if (command.name == "channelcreate" && connection.get() === current) returnQueryToDefaultChannel()
+    fun execute(command: QueryCommand): QueryResponse {
+        val creation = command.name == "channelcreate"
+        if (!creation && !(command.name == "sendtextmessage" && command.parameters["targetmode"] == "2")) return send(command)
+        return ownChannel.withLock {
+            val current = connection.get()
+            try { send(command) }
+            finally {
+                // TeamSpeak may move the creating Query client into the new channel.
+                // Keep the response/exception intact: callers still need a created channel's ID.
+                if (creation && current != null && connection.get() === current) returnQueryToDefaultChannel()
+            }
         }
     }
+    private fun send(command: QueryCommand) = (connection.get() ?: throw QueryDisconnectedException()).execute(command)
 
     /** Persistent Query client only; music/video voice clients are separate sessions. */
-    fun returnQueryToDefaultChannel(): Boolean = queryActions.withLock {
+    fun returnQueryToDefaultChannel(): Boolean = ownChannel.withLock {
         val current = connection.get() ?: return false
         if (!current.supportsNotifications || !current.isOpen) return false
         queryHomeRequested.set(false)

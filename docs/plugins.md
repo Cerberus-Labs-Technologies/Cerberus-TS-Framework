@@ -170,6 +170,8 @@ Die Low-Level-API `CerberusPlugin`/`PluginContext` ist ebenfalls verfügbar. Pro
 `META-INF/cerberus.properties` verwenden. Es gibt keine Abhängigkeit zu `org.bukkit` oder `io.papermc.paper`.
 
 
+Query-Abfragen aus Tasks können bis zu einige Sekunden auf einen freien Platz warten, siehe [Flood-Limit](protocols.md#flood-limit-und-vorrang-für-chat-befehle). Deshalb während einer Abfrage keine Sperre (`synchronized`) halten, die auch ein Chat-Befehl braucht: erst abfragen, dann unter der Sperre auswerten.
+
 ## Plugins im Webinterface verwalten
 
 Unter **Plugins** werden alle installierten JARs mit Status, Version, Dateiname und Abhängigkeiten angezeigt. Die Verwaltung gehört zum Framework und bleibt verfügbar, wenn ein Plugin seine eigenen Web-Seiten entfernt.

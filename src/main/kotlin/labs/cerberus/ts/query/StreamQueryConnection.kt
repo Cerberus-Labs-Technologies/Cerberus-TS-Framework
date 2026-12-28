@@ -8,58 +8,48 @@ import java.time.Duration
 import java.util.concurrent.*
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
 
 /** One request in flight: the wire protocol has no response correlation IDs. */
-class StreamQueryConnection(
+class StreamQueryConnection internal constructor(
     input: InputStream,
     private val output: OutputStream,
-    private val timeout: Duration = Duration.ofSeconds(10),
-    private val interval: Duration = Duration.ofMillis(350),
-    private val release: () -> Unit = {}
+    private val timeout: Duration,
+    budget: CommandBudget,
+    private val release: () -> Unit
 ) : QueryConnection {
+    constructor(input: InputStream, output: OutputStream, timeout: Duration = Duration.ofSeconds(10),
+        interval: Duration = Duration.ofMillis(350), release: () -> Unit = {}) : this(input, output, timeout, CommandBudget(interval), release)
     private val reader = InputStreamReader(input, UTF_8)
     private val open = AtomicBoolean(true)
-    private val commandLock = ReentrantLock(true)
+    private val queue = CommandQueue(budget)
     private val pending = AtomicReference<CompletableFuture<QueryResponse>?>()
     private val notifications = CopyOnWriteArrayList<(QueryNotification) -> Unit>()
     private val disconnects = CopyOnWriteArrayList<(Throwable?) -> Unit>()
     private val callbacks = ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, ArrayBlockingQueue(1024),
         Thread.ofPlatform().daemon().name("cerberus-query-events-", 0).factory())
-    private var lastSent = 0L
     @Volatile private var failure: Throwable? = null
     private val readThread = Thread.ofPlatform().daemon().name("cerberus-query-reader").start(::readLoop)
 
     override val supportsNotifications = true
     override val isOpen get() = open.get()
 
-    override fun execute(command: QueryCommand): QueryResponse {
-        commandLock.lockInterruptibly()
+    override fun execute(command: QueryCommand): QueryResponse = queue.run {
+        if (!isOpen) throw QueryDisconnectedException(cause = failure)
+        val answer = CompletableFuture<QueryResponse>()
+        pending.set(answer)
         try {
-            if (!isOpen) throw QueryDisconnectedException(cause = failure)
-            val waitNanos = interval.toNanos() - (System.nanoTime() - lastSent)
-            if (lastSent != 0L && waitNanos > 0) TimeUnit.NANOSECONDS.sleep(waitNanos)
-            if (!isOpen) throw QueryDisconnectedException(cause = failure)
-            val answer = CompletableFuture<QueryResponse>()
-            pending.set(answer)
-            try {
-                output.write((command.wire() + "\n").toByteArray(UTF_8))
-                output.flush()
-                lastSent = System.nanoTime()
-                return answer.get(timeout.toNanos(), TimeUnit.NANOSECONDS).checked()
-            } catch (e: QueryException) {
-                throw e
-            } catch (e: Exception) {
-                // A late response must never be assigned to a subsequent command.
-                terminate(QueryDisconnectedException("Query request failed: ${command.name}", e))
-                if (e is InterruptedException) Thread.currentThread().interrupt()
-                throw QueryDisconnectedException("Query request failed: ${command.name}", e)
-            } finally {
-                pending.compareAndSet(answer, null)
-            }
+            output.write((command.wire() + "\n").toByteArray(UTF_8))
+            output.flush()
+            answer.get(timeout.toNanos(), TimeUnit.NANOSECONDS).checked()
+        } catch (e: QueryException) {
+            throw e
+        } catch (e: Exception) {
+            // A late response must never be assigned to a subsequent command.
+            terminate(QueryDisconnectedException("Query request failed: ${command.name}", e))
+            if (e is InterruptedException) Thread.currentThread().interrupt()
+            throw QueryDisconnectedException("Query request failed: ${command.name}", e)
         } finally {
-            commandLock.unlock()
+            pending.compareAndSet(answer, null)
         }
     }
 
@@ -125,6 +115,7 @@ class StreamQueryConnection(
     private fun terminate(cause: Throwable?) {
         if (!open.compareAndSet(true, false)) return
         failure = cause
+        queue.close()
         pending.getAndSet(null)?.completeExceptionally(cause ?: QueryDisconnectedException())
         // Close the socket/SSH session before closing its reader to unblock a concurrent read.
         safely(release)

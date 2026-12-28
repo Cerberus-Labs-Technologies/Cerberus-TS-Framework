@@ -104,10 +104,22 @@ Am **25. Dezember 2026** gegen lokale Testserver geprüft, TS3 3.13.9 über Raw 
 - Zweiter Bot mit demselben Namen (TS6): Ausweichname, danach automatische Übernahme des Namens nach dem Ende der ersten Sitzung.
 - Wird nur der Prozess beendet, gibt der TS3-Server den Namen sofort frei. `clientkick` auf eine Query-Sitzung lehnt er mit Fehler 516 ab.
 
+Am **28. Dezember 2026** Antwortzeiten von Chat-Befehlen verglichen, mit einem Voice-Client und zwei Plugins, die den Server alle 5 Sekunden mit zusammen 7 Kommandos abfragen, gegen lokale Testserver (TS3 3.13.7 über Raw, TS6 über SSH), je 8 Versuche, Median und Maximum:
+
+| Fall | Feste Pause von 350 ms | Kontingent mit Vorrang |
+|---|---|---|
+| Einfacher Befehl, TS3 | 1,43 s / 2,02 s | unter 0,01 s / 0,03 s |
+| Plugin-Befehl, TS3 | 2,20 s / 2,74 s | unter 0,01 s / 2,28 s |
+| Einfacher Befehl, TS6 | 1,07 s / 1,72 s | 0,01 s / 0,11 s |
+| Plugin-Befehl, TS6 | 1,66 s / 2,20 s | 0,09 s / 0,36 s |
+
+- Einfach heißt `!whoami` mit 3 Kommandos, der Plugin-Befehl braucht 4. Dessen Maximum entsteht im Plugin: Es hält während seiner Abfragen eine eigene Sperre, auf die der Befehl wartet.
+- Volllast mit sofortigem Neuverbinden (TS3 und TS6) sowie 24 WebQuery-Anfragen in Folge: keine Ablehnung. Mit der festen Pause lehnte TS6 WebQuery nach 10 Anfragen mit Fehler 524 ab.
+
 ## Grenzen
 
 Die automatisierten SSH-Tests verwenden modellierte Query-Antworten; die oben aufgeführte Live-Prüfung ergänzt diese.
-Allgemeine Channel-Dateitransfers, WebQuery, eingeschränkte Query-Konten, Anti-Flood-Verhalten unter Last, Netzwerkabbrüche sowie
+Allgemeine Channel-Dateitransfers, WebQuery, eingeschränkte Query-Konten, Netzwerkabbrüche sowie
 Musik-Chatbefehle durch einen echten Benutzer-Client wurden noch nicht gegen den Zielserver geprüft; der Plugin-JAR-Test verwendet einen simulierten Transport.
 Lange Radio-Sitzungen und automatische Voice-Wiederverbindung sind nicht live geprüft; Voice-Bots müssen bei Verbindungsverlust derzeit neu erstellt werden.
 Während des längeren Hörtests meldete TS3J vereinzelt `IllegalArgumentException` im Transport; die Ursache ist noch nicht eingegrenzt. Verbindung und hörbare Wiedergabe liefen dabei weiter.
