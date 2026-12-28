@@ -46,7 +46,7 @@ with pathlib.Path('invocations.jsonl').open('a') as output:
 ''')
         launcher.chmod(0o755)
     (runtime / 'bundled').mkdir()
-    for plugin in ('welcome', 'music', 'server-setup'):
+    for plugin in ('welcome', 'music', 'pelican', 'server-setup'):
         (runtime / f'bundled/{plugin}-plugin.jar').write_bytes(('bundled-' + plugin).encode())
     server = base / 'server'
     server.mkdir()
@@ -79,7 +79,9 @@ class PelicanTest(unittest.TestCase):
             for v in variables:
                 if any(word in v['env_variable'] for word in ('PASSWORD', 'API_KEY')):
                     self.assertEqual('', v['default_value'])
-            self.assertNotIn('server-setup', next(v['default_value'] for v in variables if v['env_variable']=='CERBERUS_BUNDLED_PLUGINS'))
+            bundled = next(v for v in variables if v['env_variable']=='CERBERUS_BUNDLED_PLUGINS')
+            self.assertEqual('welcome,music', bundled['default_value'])
+            self.assertIn('pelican', bundled['description'])
 
     def test_boot_uses_primary_allocation_and_persistent_paths(self):
         result = self.boot(SERVER_PORT='29143')
@@ -117,6 +119,12 @@ class PelicanTest(unittest.TestCase):
         self.assertEqual(['cerberus-bundled-server-setup.jar'],[p.name for p in (self.server/'plugins').iterdir()])
         self.assertEqual(0,self.boot(CERBERUS_BUNDLED_PLUGINS='none').returncode)
         self.assertEqual([],list((self.server/'plugins').iterdir()))
+
+    def test_game_servers_are_added_by_name(self):
+        self.assertEqual(0,self.boot(CERBERUS_BUNDLED_PLUGINS='welcome,music,pelican').returncode)
+        self.assertEqual(b'bundled-pelican',(self.server/'plugins/cerberus-bundled-pelican.jar').read_bytes())
+        self.assertEqual(0,self.boot().returncode)
+        self.assertFalse((self.server/'plugins/cerberus-bundled-pelican.jar').exists())
 
     def test_bad_ports_and_plugin_choices_fail_before_boot(self):
         for port in ('0','65536','hello','24875; touch injected'):

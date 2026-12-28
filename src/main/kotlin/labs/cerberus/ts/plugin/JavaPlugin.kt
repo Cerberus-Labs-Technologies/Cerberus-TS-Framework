@@ -8,6 +8,7 @@ import labs.cerberus.ts.service.Task
 import labs.cerberus.ts.service.TaskHandle
 import labs.cerberus.ts.service.TaskExecution
 import labs.cerberus.ts.teamspeak.TeamSpeakServer
+import labs.cerberus.ts.web.WebAccounts
 import labs.cerberus.ts.web.WebInterfaceService
 import labs.cerberus.ts.web.WebPage
 import java.io.File
@@ -89,9 +90,23 @@ class PluginWebAccess internal constructor(private val owner: JavaPlugin) {
         check(owner.isEnabled) { "Register web pages in onEnable" }
         return owner.own(owner.getService(WebInterfaceService::class.java).register(owner.description.id, owner.name, page, assets, owner::getResource))
     }
+    /** Lists the page only for accounts that [visibleTo] accepts. This hides the entry; the plugin's API still has to check access itself. */
+    fun registerPage(page: WebPage, assets: Map<String, String>, visibleTo: (WebAccounts.User) -> Boolean): AutoCloseable {
+        check(owner.isEnabled) { "Register web pages in onEnable" }
+        return owner.own(owner.getService(WebInterfaceService::class.java).register(owner.description.id, owner.name, page, assets, visibleTo, owner::getResource))
+    }
+    /** All web accounts, for plugins that grant something to individual people. */
+    fun accounts(): List<WebAccounts.User> = owner.pluginContext().services.find(WebAccounts::class.java)?.users().orEmpty()
     fun route(method: String, path: String, action: (labs.cerberus.ts.service.RestRequest) -> labs.cerberus.ts.service.RestResponse): AutoCloseable {
         require(path.startsWith('/') && !path.startsWith("//"))
         return owner.pluginContext().route(method, "/api/plugins/${owner.description.id}$path", action)
+    }
+    /** Like [route], but hands over the body while it arrives instead of holding it in memory. The caller must name the size in advance. */
+    fun streamRoute(method: String, path: String, maximumBodyBytes: Long,
+        action: (labs.cerberus.ts.service.RestRequest, InputStream) -> labs.cerberus.ts.service.RestResponse): AutoCloseable {
+        require(path.startsWith('/') && !path.startsWith("//"))
+        return owner.own(owner.getService(labs.cerberus.ts.service.RestService::class.java)
+            .streamRoute(method, "/api/plugins/${owner.description.id}$path", maximumBodyBytes, action))
     }
     fun registerController(controller: Any): AutoCloseable {
         owner.pluginContext().inject(controller)

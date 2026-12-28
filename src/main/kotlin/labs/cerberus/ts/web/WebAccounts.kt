@@ -19,7 +19,7 @@ import java.util.concurrent.Semaphore
 /** Separate web identities; TeamSpeak identities and existing API tokens retain their own permissions. */
 class WebAccounts(private val file: Path, publicUrl: String? = System.getenv("CERBERUS_WEB_PUBLIC_URL"),
     private val clock: Clock = Clock.systemUTC()) {
-    enum class Role { ADMIN, MUSIC, VIEWER }
+    enum class Role { ADMIN, MUSIC, GAMESERVER, VIEWER }
     enum class Status { ACTIVE, PENDING, DISABLED }
     data class User(val id: String, val username: String, val role: Role, val status: Status, val createdAt: Long)
     private data class Account(val user: User, val salt: String, val passwordHash: String)
@@ -176,15 +176,6 @@ class WebAccounts(private val file: Path, publicUrl: String? = System.getenv("CE
         }
         return value
     }
-    fun allowed(user: User, method: String, path: String): Boolean {
-        if (!path.startsWith("/api/web/") && !path.startsWith("/api/plugins/")) return false
-        if (user.role != Role.ADMIN && ADMIN_ONLY.any { path == it || path.startsWith("$it/") }) return false
-        return when (user.role) {
-            Role.ADMIN -> true
-            Role.VIEWER -> method in setOf("GET", "HEAD")
-            Role.MUSIC -> method in setOf("GET", "HEAD") || path.startsWith("/api/plugins/music/")
-        }
-    }
     private fun commit(next: State) {
         Files.createDirectories(file.toAbsolutePath().parent)
         val temporary = Files.createTempFile(file.toAbsolutePath().parent, ".web-accounts-", ".tmp")
@@ -198,6 +189,20 @@ class WebAccounts(private val file: Path, publicUrl: String? = System.getenv("CE
     }
     companion object {
         const val COOKIE = "cerberus_session"
+        /** This plugin knows which account may do what, so its API is open to every active account. */
+        private const val GAME_SERVERS = "/api/plugins/pelican/"
+        fun allowed(user: User, method: String, path: String): Boolean {
+            if (!path.startsWith("/api/web/") && !path.startsWith("/api/plugins/")) return false
+            if (user.role != Role.ADMIN && ADMIN_ONLY.any { path == it || path.startsWith("$it/") }) return false
+            val reads = method in setOf("GET", "HEAD")
+            return path.startsWith(GAME_SERVERS) || when (user.role) {
+                Role.ADMIN -> true
+                Role.VIEWER -> reads
+                Role.MUSIC -> reads || path.startsWith("/api/plugins/music/")
+                // Not even the TeamSpeak data: the page list only names what this account may open.
+                Role.GAMESERVER -> reads && path == "/api/web/pages"
+            }
+        }
         /** Contain IP addresses, who did what and who may do what, so even reading them needs an administrator. */
         private val ADMIN_ONLY = listOf("/api/web/bans", "/api/web/audit", "/api/web/bot-permissions")
         // Console selection can include its label, terminal colours, wrapped lines or invisible clipboard marks.

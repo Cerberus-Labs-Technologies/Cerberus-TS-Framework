@@ -18,6 +18,7 @@ Weitere Nutzer können **Noch kein Konto? Registrieren** auswählen. Neue Konten
 | --- | --- |
 | Administrator | Server, Gruppen, Plugins, Musik-/Videobots und Web-Benutzer verwalten, Clients moderieren, Bannliste und Protokoll einsehen |
 | Musiksteuerung | Web-/Plugin-Daten ohne Bannliste und Protokoll lesen und die Audio-/Videobots des Musik-Plugins vollständig steuern; keine Server-, Plugin- oder Benutzerverwaltung |
+| Gameserver | Nur die Seite [Gameserver](game-servers.md) und das eigene Konto; keine Daten des TeamSpeak-Servers. Was dort möglich ist, legt ein Administrator pro Konto fest |
 | Lesen | Ausschließlich GET-/HEAD-Aufrufe der Web-/Plugin-APIs, ohne Bannliste und Protokoll; keine Schreibaktionen oder neue Video-Vorschau-Sitzungen |
 
 Rechteänderungen, Deaktivierung und Löschung widerrufen alle Sitzungen des betroffenen Kontos. Der letzte aktive Administrator kann weder entfernt noch herabgestuft werden. Jeder aktive Nutzer kann unter **Konto** sein eigenes Passwort ändern; dabei werden alle alten Sitzungen beendet und die aktuelle durch eine neue ersetzt. Eine vergessene Anmeldung lässt sich in der lokalen Konsole mit **`web-reset-password <Benutzername>`** zurücksetzen. Das neue Passwort wird nur dort ausgegeben; anschließend kann es im Webinterface geändert werden.
@@ -34,7 +35,7 @@ Die HTML-Seite und registrierte Assets sind öffentlich. Geschützte Web-/Plugin
 
 Oben rechts lässt sich das **Farbschema** auf **Hell**, **Dunkel** oder **System** setzen, auch auf der Anmeldeseite. Die Auswahl wird im jeweiligen Browser gespeichert. **System** folgt dem Farbschema des Betriebssystems; Musik-/Videoplayer, Plugin-Verwaltung und Servereditoren verwenden dasselbe Schema.
 
-Das gebündelte Musik-Plugin ergänzt die Seite **Musik-Bots** mit Bot-Verbindungen, Wiedergabe, Queue, Lautstärke und Channelwechsel. Die Bedienung und API stehen in [Musik-Bots](music.md#steuerung-im-webinterface).
+Das gebündelte Musik-Plugin ergänzt die Seite **Musik-Bots** mit Bot-Verbindungen, Wiedergabe, Queue, Lautstärke und Channelwechsel. Die Bedienung und API stehen in [Musik-Bots](music.md#steuerung-im-webinterface). Mit dem gebündelten Plugin `pelican` erstellen und verwalten freigeschaltete Konten eigene Gameserver, siehe [Gameserver](game-servers.md).
 
 ## Channels und Gruppen verwalten
 
@@ -101,7 +102,7 @@ Gründe dürfen 80 Zeichen haben; längere kürzt TeamSpeak ohne Hinweis, deshal
 
 **Moderation** enthält die Bannliste und das Protokoll. Ein Bann mit IP-Sperre besteht auf dem Server aus zwei Regeln. Die Liste zeigt sie als einen Eintrag und **Aufheben** entfernt beide, denn eine übrig gebliebene Regel sperrt weiter.
 
-Das **Protokoll** nennt zu jeder Änderung im Webinterface Zeitpunkt, Web-Konto, Aktion und Ziel: Moderation, Channels, Gruppen, Rechte, Bot-Rechte, Plugins, Bot-Limit und Web-Konten. Zugriffe mit einem API-Token stehen als `API-Token` darin. Abgelehnte Aktionen, Anmeldungen, Registrierungen, Änderungen am eigenen Passwort und die Steuerung der Musik- und Videobots fehlen; ebenso Änderungen, die am Webinterface vorbei im TeamSpeak-Client erfolgen. Antwortet der Server nicht, erhält der Eintrag den Hinweis, das Ergebnis zu prüfen. Passwörter und Tokens werden nicht gespeichert, Anstupsnachrichten und Gründe schon. Es bleiben die letzten 1000 Einträge erhalten, in `<data.directory>/web/audit.jsonl`, auf POSIX-Systemen mit Modus `0600`.
+Das **Protokoll** nennt zu jeder Änderung im Webinterface Zeitpunkt, Web-Konto, Aktion und Ziel: Moderation, Channels, Gruppen, Rechte, Bot-Rechte, Plugins, Bot-Limit, Web-Konten und was Plugins selbst eintragen, etwa das Erstellen und Löschen von Gameservern. Zugriffe mit einem API-Token stehen als `API-Token` darin. Abgelehnte Aktionen, Anmeldungen, Registrierungen, Änderungen am eigenen Passwort und die Steuerung der Musik- und Videobots fehlen; ebenso Änderungen, die am Webinterface vorbei im TeamSpeak-Client erfolgen. Antwortet der Server nicht, erhält der Eintrag den Hinweis, das Ergebnis zu prüfen. Passwörter und Tokens werden nicht gespeichert, Anstupsnachrichten und Gründe schon. Es bleiben die letzten 1000 Einträge erhalten, in `<data.directory>/web/audit.jsonl`, auf POSIX-Systemen mit Modus `0600`.
 
 | Methode | Pfad unter `/api/web` | Wirkung |
 | --- | --- | --- |
@@ -115,7 +116,7 @@ Das **Protokoll** nennt zu jeder Änderung im Webinterface Zeitpunkt, Web-Konto,
 
 TeamSpeak vergibt Client-IDs neu, sobald jemand geht. Deshalb verlangt jede Aktion die `uniqueId`: Gehört die ID inzwischen jemand anderem, antwortet die API mit HTTP 409 und tut nichts; ist sie frei, mit 404.
 
-Bannliste und Protokoll enthalten IP-Adressen und Namen und sind für die Rollen Lesen und Musiksteuerung gesperrt (HTTP 403). **API-Tokens richten sich allein nach ihrem Pfad:** Ein Token mit `GET /api/web/*` kann beides lesen.
+Bannliste und Protokoll enthalten IP-Adressen und Namen und sind für alle anderen Rollen gesperrt (HTTP 403). **API-Tokens richten sich allein nach ihrem Pfad:** Ein Token mit `GET /api/web/*` kann beides lesen.
 
 Die Query-Verbindung benötigt `i_client_poke_power`, `i_client_move_power`, `i_client_kick_from_channel_power`, `i_client_kick_from_server_power`, `i_client_ban_power`, `b_client_ban_create`, `i_client_ban_max_bantime`, `b_client_ban_list` und `b_client_ban_delete`, für IP-Sperren zusätzlich `b_client_remoteaddress_view`. `serveradmin` besitzt sie normalerweise.
 
@@ -147,7 +148,7 @@ Erlauben speichert den Wert 1, Verbieten den Wert 0. Verlangt ein Befehl mehr al
 | PUT / DELETE | `/bot-permissions/groups/parents` | `group` übernimmt Rechte von `parent` |
 | PUT | `/bot-permissions/groups/server-group` | `group`, `serverGroup` (normale Servergruppe oder `null`) |
 
-IDs und Namen stehen im Body oder in der Abfrage, weil eindeutige IDs Schrägstriche enthalten können. Für die Rollen Lesen und Musiksteuerung ist alles davon gesperrt (HTTP 403). **API-Tokens richten sich allein nach ihrem Pfad:** Ein Token mit `PUT /api/web/*` kann Bot-Rechte vergeben.
+IDs und Namen stehen im Body oder in der Abfrage, weil eindeutige IDs Schrägstriche enthalten können. Für alle anderen Rollen ist alles davon gesperrt (HTTP 403). **API-Tokens richten sich allein nach ihrem Pfad:** Ein Token mit `PUT /api/web/*` kann Bot-Rechte vergeben.
 
 ## Seite aus einem Paper-artigen Plugin registrieren
 
@@ -174,6 +175,19 @@ override fun onEnable() {
 
 `server.web.route` stellt automatisch den Plugin-Namensraum `/api/plugins/<plugin-id>` voran. Alternativ registriert `server.web.registerController(controller)` annotierte REST-Controller in diesem Namensraum. Authentifizierung, Method-/Pfad-Scopes und Eingabevalidierung gelten auch dort. Das Plugin muss schreibende Requests und ihre fachlichen Berechtigungen selbst definieren. Registrierungshandles gehören automatisch zum Plugin; beim Entladen verschwinden Seiten, Assets und APIs.
 
+### Konten, Protokoll und große Dateien
+
+Routen erhalten einen `RestRequest`, auch als Parameter annotierter Controller:
+
+- `request.webUser` ist das angemeldete Web-Konto mit ID, Name und Rolle. Bei einem API-Token ist es `null`.
+- `request.audit("Aktion", "Ziel")` trägt die Anfrage ins Protokoll ein, sobald sie gelingt. Administratoren sehen den Text, er darf keine Geheimnisse enthalten.
+- `server.web.accounts()` nennt alle Web-Konten, wenn ein Plugin einzelnen Personen etwas freigibt.
+- `registerPage(page, assets) { user -> … }` zeigt die Seite nur Konten, für die der Block `true` ergibt. **Das blendet nur den Eintrag aus; die API des Plugins muss den Zugriff selbst prüfen.**
+
+`server.web.streamRoute(method, path, maximumBodyBytes) { request, body -> … }` übergibt den Inhalt als Strom, statt ihn im Speicher zu halten. Der Aufrufer muss die Größe vorher nennen (`Content-Length`), sonst antwortet das Framework mit HTTP 411, bei Überschreitung mit 413. Umgekehrt reicht `RestResponse(body = StreamBody(length, input))` eine Datei durch; `input` wird immer geschlossen.
+
+Welche Rolle welche Plugin-API erreicht, legt das Framework fest: Lesekonten dürfen `GET`, die Musiksteuerung zusätzlich alles unter `/api/plugins/music/`. Die Rolle Gameserver erreicht nur `/api/plugins/pelican/`, dessen API jedes Konto selbst prüft.
+
 ## JavaScript-Vertrag
 
 ```javascript
@@ -186,7 +200,7 @@ export async function mount(root, api) {
 }
 ```
 
-`mount(root, api)` darf asynchron sein und eine Cleanup-Funktion zurückgeben. `api.version` ist `1`. `api.request(path, options)` ergänzt den eigenen API-Namensraum und das Zugriffstoken, liefert JSON und wirft bei HTTP-Fehlern einen Fehler mit lesbarer Meldung. `api.notify(text, "success" | "error")` zeigt eine Meldung im gemeinsamen Rahmen; `api.navigate("/clients")` navigiert innerhalb der Anwendung.
+`mount(root, api)` darf asynchron sein und eine Cleanup-Funktion zurückgeben. `api.version` ist `1`. `api.request(path, options)` ergänzt den eigenen API-Namensraum und das Zugriffstoken, liefert JSON und wirft bei HTTP-Fehlern einen Fehler mit lesbarer Meldung. `api.notify(text, "success" | "error")` zeigt eine Meldung im gemeinsamen Rahmen; `api.navigate("/clients")` navigiert innerhalb der Anwendung. `api.upload(path, file, { signal, onProgress })` überträgt eine Datei unverändert per `POST` an eine `streamRoute`; `onProgress(sent, total)` nennt die bisher gesendeten und alle Bytes. `api.url(path)` liefert die Adresse einer eigenen Route für einen Download-Link. Der Browser ruft sie mit der Sitzung auf, deshalb funktioniert sie nicht bei einer Anmeldung mit API-Token.
 
 Jede Einbindung erhält einen eigenen DOM-Host. Beim Seitenwechsel werden ihre Requests abgebrochen, auch wenn das Plugin zusätzlich ein eigenes AbortSignal übergibt. Ein verspätetes `mount` kann den Host der nächsten Seite nicht überschreiben; sein zurückgegebenes Cleanup wird nachgeholt. Cleanup-Fehler werden protokolliert und blockieren die Navigation nicht. Fehler beim Laden eines Stylesheets oder beim Einbinden einer Seite werden mit einer Wiederholungsaktion angezeigt. „Daten aktualisieren“ bindet auch die aktuelle Plugin-Seite neu ein.
 
@@ -214,14 +228,14 @@ Die Klasse `panel` ergibt eine abgesetzte Fläche. Die älteren Namen `--p-bg`, 
 
 ## Reproduzierbare Bedienprüfung
 
-`tools/WebPreview.java` startet die gebaute Distribution mit echten HTTP-APIs und entweder einem lokalen Query-Fixture (`fixture`) oder einer ausschließlich lesenden TS6-Verbindung ohne Plugins (`live`). Die tatsächlichen Welcome- und Musik-JARs werden nur im Fixture-Modus geladen. Die Voice-Verbindungen des Musikdienstes werden dort durch lokale Testverbindungen ersetzt; FFmpeg und die HTTP-APIs bleiben echt. Der Fixture-Modus lädt `AdministrationFixture` aus den Testklassen; seine Channels, Gruppen und Rechte bleiben vollständig lokal. Der Harness schreibt seine auf acht Stunden begrenzten Testtokens in eine private temporäre Datei und gibt ausschließlich deren Pfad aus.
+`tools/WebPreview.java` startet die gebaute Distribution mit echten HTTP-APIs und entweder einem lokalen Query-Fixture (`fixture`) oder einer ausschließlich lesenden TS6-Verbindung ohne Plugins (`live`). Die tatsächlichen Welcome-, Musik- und Pelican-JARs werden nur im Fixture-Modus geladen; für das Pelican-Plugin läuft dort ein nachgebautes Panel samt Node. Die Voice-Verbindungen des Musikdienstes werden dort durch lokale Testverbindungen ersetzt; FFmpeg und die HTTP-APIs bleiben echt. Der Fixture-Modus lädt `AdministrationFixture` aus den Testklassen; seine Channels, Gruppen und Rechte bleiben vollständig lokal. Der Harness schreibt seine auf acht Stunden begrenzten Testtokens in eine private temporäre Datei und gibt ausschließlich deren Pfad aus.
 
 `web/scripts/browser-check.mjs <metadata.json> <report.json>` prüft die Anmeldung, Suche, Navigation, Fehlerwiederholung und Abmeldung bei 1440, 1024, 820, 768, 390 und 320 Pixeln. Im Fixture-Modus prüft es zusätzlich Speichern, eingeschränkte Tokens, asynchrones Einbinden, Stylesheet-Fehler, Cleanup-Fehler und Request-Abbruch. Es benötigt `npm ci` sowie einen Playwright-Browser oder `CERBERUS_BROWSER` mit einem Chromium-Pfad. Berichte enthalten keine Tokens.
 
 Vom Repository-Verzeichnis aus lässt sich der lokale Harness so starten:
 
 ```sh
-./gradlew testClasses :examples:welcome-plugin:jar :examples:music-plugin:jar installDist -Pcerberus.install.dir=build/install/cerberus-ts-web-preview
+./gradlew testClasses :examples:welcome-plugin:jar :examples:music-plugin:jar :examples:pelican-plugin:jar installDist -Pcerberus.install.dir=build/install/cerberus-ts-web-preview
 javac -cp 'build/install/cerberus-ts-web-preview/lib/*' -d /private/tmp tools/WebPreview.java
 java -cp '/private/tmp:build/classes/java/test:build/install/cerberus-ts-web-preview/lib/*' WebPreview fixture
 ```
@@ -239,6 +253,8 @@ Diese Funktionstests ersetzen weder visuelle Prüfung noch die Prüfung jeder k�
 `web/scripts/moderation-check.mjs <metadata.json> <report.json>` prüft Anstupsen, Verschieben, Kicken, Bannen, Bannliste, Protokoll, Lesetokens und sechs Bildschirmbreiten. Es verändert die Clients des Fixtures und braucht deshalb einen frisch gestarteten.
 
 `web/scripts/bot-permissions-check.mjs <metadata.json> <report.json>` prüft Rechte und Gruppen von Personen, Gruppen mit Übernahme und Servergruppe, die Anzeige der nutzbaren Befehle, Protokoll, Lesetokens und sechs Bildschirmbreiten. Es braucht einen frisch gestarteten Fixture.
+
+`web/scripts/pelican-check.mjs <metadata.json> <report.json>` prüft die Seite Gameserver gegen das nachgebaute Panel: Verbindung, Vorlagen, Rolle und Grenzen, Erstellen, EULA, Konsole, Dateien, Backups, Einstellungen, Panel-Ausfall, Zuweisen, Löschen, Protokoll und fünf Bildschirmbreiten. Es legt die Konten selbst an und braucht einen frisch gestarteten Fixture.
 
 Für einen ausdrücklich freigegebenen TS6-Testserver lässt sich der Probeaufruf aus `tools/WebAdministrationLive.java` reproduzieren:
 

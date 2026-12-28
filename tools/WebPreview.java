@@ -40,6 +40,7 @@ public class WebPreview {
     if (mode.equals("fixture")) {
       Files.copy(Path.of("examples/welcome-plugin/build/libs/welcome-plugin.jar"), plugins.resolve("welcome.jar"));
       Files.copy(Path.of("examples/music-plugin/build/libs/music-plugin.jar"), plugins.resolve("music.jar"));
+      Files.copy(Path.of("examples/pelican-plugin/build/libs/pelican-plugin.jar"), plugins.resolve("pelican.jar"));
     }
     var environment = new HashMap<>(System.getenv());
     environment.put("CERBERUS_DATA_DIRECTORY", base.resolve("data").toString());
@@ -49,7 +50,9 @@ public class WebPreview {
     if (mode.equals("fixture")) { environment.put("CERBERUS_PASSWORD", "local-fixture-only"); environment.put("CERBERUS_ADMIN_UID", "fixture-owner"); }
     var config = BotConfig.Companion.load(mode.equals("live") ? Path.of("config/music-live.properties") : base.resolve("unused.properties"), environment);
     QueryConnection fixture = mode.equals("fixture") ? (QueryConnection) Class.forName("labs.cerberus.ts.AdministrationFixture").getConstructor().newInstance() : null;
-    try (var bot = new CerberusBot(config, mode.equals("fixture") ? new VoiceProvider() {
+    // An invented Pelican panel with its node; the game server page connects to it like to a real one.
+    Object panel = mode.equals("fixture") ? Class.forName("labs.cerberus.ts.PelicanFixture").getConstructor(long.class, long.class).newInstance(1200L, 2500L) : null;
+    try (var ignored = (AutoCloseable) panel; var bot = new CerberusBot(config, mode.equals("fixture") ? new VoiceProvider() {
       private int next = 100;
       public String getId() { return "ui-fixture"; }
       public VoiceConnection connect(String host, int port, String identity, String nickname, String password) {
@@ -97,7 +100,10 @@ public class WebPreview {
       var metadata = base.resolve("metadata.json");
       var metadataValues = new LinkedHashMap<String, Object>(Map.of("url", "http://127.0.0.1:5178/", "mode", mode,
         "admin", admin, "read", read, "data", base.resolve("data").toString()));
-      if (mode.equals("fixture")) metadataValues.put("setup", Objects.requireNonNull(bot.getWebAccounts()).setupCode());
+      if (mode.equals("fixture")) {
+        metadataValues.put("setup", Objects.requireNonNull(bot.getWebAccounts()).setupCode());
+        metadataValues.put("panel", panel.getClass().getMethod("access").invoke(panel));
+      }
       Files.writeString(metadata, new ObjectMapper().writeValueAsString(metadataValues));
       Files.setPosixFilePermissions(metadata, PosixFilePermissions.fromString("rw-------"));
       System.out.println("WEB_READY mode="+mode+" url=http://127.0.0.1:5178/ metadata="+metadata);

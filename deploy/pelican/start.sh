@@ -9,7 +9,7 @@ fail() { printf 'Cerberus TS: %s\n' "$1" >&2; exit 2; }
 selection="${CERBERUS_BUNDLED_PLUGINS-welcome,music}"
 [[ "$selection" != none ]] || selection=""
 selected=",${selection},"
-[[ -z "$selection" || "$selection" =~ ^(welcome|music|server-setup)(,(welcome|music|server-setup))*$ ]] || fail 'Bundled plugins: use welcome,music,server-setup, or none.'
+[[ -z "$selection" || "$selection" =~ ^(welcome|music|pelican|server-setup)(,(welcome|music|pelican|server-setup))*$ ]] || fail 'Bundled plugins: use welcome,music,pelican,server-setup, or none.'
 # The explicit value "none" disables all bundled plugins.
 export CERBERUS_DATA_DIRECTORY="$PWD/data"
 export CERBERUS_PLUGIN_DIRECTORY="$PWD/plugins"
@@ -29,8 +29,8 @@ done
 if [[ "${CERBERUS_TRANSPORT:-SSH}" == SSH ]] && { [[ ! -s "$CERBERUS_KNOWN_HOSTS" ]] || ! grep -Eq '^[^#[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+' "$CERBERUS_KNOWN_HOSTS"; }; then
     fail 'Upload the verified SSH host key to config/known_hosts before starting.'
 fi
-# These three filenames are reserved. All other plugin JARs are operator-owned.
-for plugin in welcome music server-setup; do
+# These four filenames are reserved. All other plugin JARs are operator-owned.
+for plugin in welcome music pelican server-setup; do
     destination="plugins/cerberus-bundled-${plugin}.jar"
     [[ ! -L "$destination" ]] || fail 'A reserved bundled plugin filename is a symbolic link.'
     if [[ "$selected" == *",$plugin,"* ]]; then

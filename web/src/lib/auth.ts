@@ -2,7 +2,7 @@ import { ApiError } from "./api";
 export type WebUser = {
   id: string;
   username: string;
-  role: "ADMIN" | "MUSIC" | "VIEWER";
+  role: "ADMIN" | "MUSIC" | "GAMESERVER" | "VIEWER";
   status: "ACTIVE" | "PENDING" | "DISABLED";
   createdAt: number;
 };
@@ -13,7 +13,12 @@ export type WebSession = {
 };
 export type AuthStatus = { setupRequired: boolean; registration: boolean };
 export const roleName = (role: WebUser["role"]) =>
-  ({ ADMIN: "Administrator", MUSIC: "Musiksteuerung", VIEWER: "Lesen" })[role];
+  ({
+    ADMIN: "Administrator",
+    MUSIC: "Musiksteuerung",
+    GAMESERVER: "Gameserver",
+    VIEWER: "Lesen",
+  })[role];
 export async function authRequest<T>(
   path: string,
   method = "GET",

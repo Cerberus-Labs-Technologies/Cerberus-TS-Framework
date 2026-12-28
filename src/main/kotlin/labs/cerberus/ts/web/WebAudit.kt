@@ -42,7 +42,7 @@ class WebAudit(private val file: Path, rest: RestService, private val clock: Clo
         if (valid.size < rows.size || stored.isNotEmpty() && !stored.endsWith("\n")) rewrite()
     }
     private fun record(request: RestRequest, route: String, status: Int) {
-        val action = ACTIONS["${request.method} $route"] ?: if (route.startsWith("/api/web/")) "${request.method} ${request.path}" else return
+        val action = request.auditAction ?: ACTIONS["${request.method} $route"] ?: if (route.startsWith("/api/web/")) "${request.method} ${request.path}" else return
         if (status in 300..499) return
         add(Entry(clock.instant().epochSecond, request.actor ?: "Unbekannt", action, request.auditDetail ?: describe(request, route), status < 300))
     }

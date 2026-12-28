@@ -138,7 +138,7 @@
         },
         {
             "name": "Bundled plugins",
-            "description": "Kommagetrennt: welcome,music,server-setup oder none. server-setup ändert den TS-Server beim Start und ist standardmäßig aus.",
+            "description": "Kommagetrennt: welcome,music,pelican,server-setup oder none. pelican bringt Gameserver ins Webinterface, siehe docs/game-servers.md. server-setup ändert den TS-Server beim Start und ist standardmäßig aus.",
             "env_variable": "CERBERUS_BUNDLED_PLUGINS",
             "default_value": "welcome,music",
             "user_viewable": true,

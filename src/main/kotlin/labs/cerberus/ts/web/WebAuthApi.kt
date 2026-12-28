@@ -22,7 +22,8 @@ class WebAuthApi(private val accounts: WebAccounts, rest: RestService) : AutoClo
                 if (!request.path.startsWith("/api/web/") && !request.path.startsWith("/api/plugins/")) false
                 else {
                     val login = requireSession(request)
-                    if (!accounts.allowed(login.user, request.method, request.path)) throw RestException(403, "Für diese Aktion fehlen dir die Rechte.")
+                    if (!WebAccounts.allowed(login.user, request.method, request.path)) throw RestException(403, "Für diese Aktion fehlen dir die Rechte.")
+                    request.webUser = login.user
                     request.sessionBearer = login.token // Compatibility for plugin APIs binding resources to the bearer, e.g. video previews.
                     true
                 }

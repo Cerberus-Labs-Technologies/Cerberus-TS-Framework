@@ -3,11 +3,44 @@ import { useCallback, useEffect, useState } from "react"
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string) { super(message) }
 }
+export type UploadOptions = { signal?: AbortSignal; onProgress?: (sent: number, total: number) => void }
 export type Api = {
   request<T>(path: string, options?: RequestInit): Promise<T>
+  /** Sends a file as it is. Only this way the browser reports how far it got. */
+  upload<T>(path: string, file: Blob, options?: UploadOptions): Promise<T>
 }
+const unreachable = "Der Bot ist nicht erreichbar. Prüfe die Verbindung."
 export function createApi(auth: string | {csrfToken: string}): Api {
+  function failed(status: number, message?: string) {
+    if (status === 401 && typeof auth !== "string") window.dispatchEvent(new Event("cerberus-session-expired"))
+    return new ApiError(status, status === 401 ? (typeof auth === "string" ? "Dein Token ist ungültig, abgelaufen oder für diese Aktion nicht berechtigt." : "Deine Sitzung ist abgelaufen. Bitte erneut anmelden.") : message ?? `Anfrage fehlgeschlagen (${status}).`)
+  }
   return {
+    upload<T>(path: string, file: Blob, { signal, onProgress }: UploadOptions = {}): Promise<T> {
+      if (!path.startsWith("/api/") || path.includes("..")) return Promise.reject(new Error("Ungültiger API-Pfad"))
+      return new Promise<T>((resolve, reject) => {
+        const request = new XMLHttpRequest()
+        const cancelled = () => reject(new DOMException("Abgebrochen", "AbortError"))
+        if (signal?.aborted) return cancelled()
+        const stop = () => request.abort()
+        signal?.addEventListener("abort", stop, { once: true })
+        request.open("POST", path)
+        request.setRequestHeader("Content-Type", "application/octet-stream")
+        if (typeof auth === "string") request.setRequestHeader("Authorization", `Bearer ${auth}`)
+        else request.setRequestHeader("X-CSRF-Token", auth.csrfToken)
+        request.upload.onprogress = event => onProgress?.(event.loaded, file.size)
+        request.onabort = cancelled
+        request.onerror = () => reject(new ApiError(0, unreachable))
+        request.onload = () => {
+          let value: { error?: string } | undefined
+          try { value = request.responseText ? JSON.parse(request.responseText) : undefined } catch { /* not JSON */ }
+          if (request.status >= 200 && request.status < 300) resolve(value as T)
+          else reject(failed(request.status, value?.error))
+        }
+        request.onloadend = () => signal?.removeEventListener("abort", stop)
+        request.send(file)
+      })
+    },
     async request<T>(path: string, options: RequestInit = {}): Promise<T> {
       if (!path.startsWith("/api/") || path.includes("..")) throw new Error("Ungültiger API-Pfad")
       const headers = new Headers(options.headers)
@@ -18,24 +51,26 @@ export function createApi(auth: string | {csrfToken: string}): Api {
       try { response = await fetch(path, { ...options, headers, credentials: typeof auth === "string" ? "omit" : "same-origin", cache: "no-store" }) }
       catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") throw error
-        throw new ApiError(0, "Der Bot ist nicht erreichbar. Prüfe die Verbindung.")
+        throw new ApiError(0, unreachable)
       }
       if (!response.ok) {
         const value = await response.json().catch(() => null)
-        if (response.status === 401 && typeof auth !== "string") window.dispatchEvent(new Event("cerberus-session-expired"))
-        throw new ApiError(response.status, response.status === 401 ? (typeof auth === "string" ? "Dein Token ist ungültig, abgelaufen oder für diese Aktion nicht berechtigt." : "Deine Sitzung ist abgelaufen. Bitte erneut anmelden.") : value?.error ?? `Anfrage fehlgeschlagen (${response.status}).`)
+        throw failed(response.status, value?.error)
       }
       return response.status === 204 ? undefined as T : await response.json() as T
     },
   }
 }
-export function useResource<T>(api: Api, path: string, refresh: number, interval = 6000) {
+/** Without a path nothing is requested. */
+export function useResource<T>(api: Api, path: string | undefined, refresh: number, interval = 6000) {
   const [data, setData] = useState<T>()
   const [error, setError] = useState<string>()
   const [loading, setLoading] = useState(true)
   const [updated, setUpdated] = useState<Date>()
   const [retry, setRetry] = useState(0)
   useEffect(() => {
+    if (!path) return
+    const address = path
     let disposed = false
     let timer: ReturnType<typeof setTimeout>
     const abort = new AbortController()
@@ -43,7 +78,7 @@ export function useResource<T>(api: Api, path: string, refresh: number, interval
       if (disposed) return
       setLoading(true)
       try {
-        const result = await api.request<T>(path, { signal: abort.signal })
+        const result = await api.request<T>(address, { signal: abort.signal })
         if (!disposed) { setData(result); setError(undefined); setUpdated(new Date()) }
       } catch (error) {
         if (!disposed && !(error instanceof DOMException && error.name === "AbortError")) setError(error instanceof Error ? error.message : "Daten konnten nicht geladen werden.")
@@ -54,7 +89,7 @@ export function useResource<T>(api: Api, path: string, refresh: number, interval
     void load()
     return () => { disposed = true; clearTimeout(timer); abort.abort() }
   }, [api, path, refresh, retry, interval])
-  return { data, error, loading, updated, retry: useCallback(() => setRetry(value => value + 1), []) }
+  return { data, error, loading: Boolean(path) && loading, updated, retry: useCallback(() => setRetry(value => value + 1), []) }
 }
 
 export type Status = {

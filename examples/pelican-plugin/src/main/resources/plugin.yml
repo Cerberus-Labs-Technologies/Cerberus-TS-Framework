@@ -1,0 +1,6 @@
+name: pelican
+version: '2.0.0'
+main: labs.cerberus.ts.pelican.PelicanPlugin
+api-version: '2.0'
+author: Cerberus Labs
+description: Gameserver über das Webinterface erstellen und verwalten, betrieben von einem Pelican-Panel
