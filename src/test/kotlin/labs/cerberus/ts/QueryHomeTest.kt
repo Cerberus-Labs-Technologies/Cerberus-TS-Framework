@@ -11,10 +11,11 @@ class QueryHomeTest {
         override var supportsNotifications=true
         override var isOpen=true
         var location=9;var default=7;var ownId=99;var failMove=false;var failCreate=false
-        val commands=mutableListOf<QueryCommand>()
+        val commands=CopyOnWriteArrayList<QueryCommand>()
+        var before:(QueryCommand)->Unit={}
         val listeners=CopyOnWriteArrayList<(QueryNotification)->Unit>()
         override fun execute(command: QueryCommand): QueryResponse {
-            commands+=command
+            before(command);commands+=command
             val rows=when(command.name) {
                 "version" -> listOf(mapOf("version" to "6.0"))
                 "whoami" -> listOf(mapOf("client_id" to "$ownId","client_channel_id" to "$location","virtualserver_id" to "1"))
@@ -63,5 +64,20 @@ class QueryHomeTest {
             server.connect();c.commands.clear();server.execute(command("channelcreate","channel_name" to "Room"))
             assertEquals(listOf("channelcreate"),c.commands.map { it.name });assertFalse(server.returnQueryToDefaultChannel())
         }
+    }
+    /** The connection orders commands itself; a lock around it would make chat commands wait for plugin queries. */
+    @Test fun `only commands that depend on the own channel wait for the way home`()=fixture { server,c ->
+        val home=java.util.concurrent.CountDownLatch(1);val reached=java.util.concurrent.CountDownLatch(1)
+        val threads=java.util.concurrent.Executors.newCachedThreadPool()
+        try {
+            c.commands.clear();c.before={ if(it.name=="whoami"){reached.countDown();home.await()} }
+            val creation=threads.submit { server.execute(command("channelcreate","channel_name" to "Room")) }
+            assertTrue(reached.await(2,java.util.concurrent.TimeUnit.SECONDS))
+            val message=threads.submit { server.channelMessage("Hello") }
+            threads.submit { server.execute(command("clientinfo","clid" to 5)) }.get(2,java.util.concurrent.TimeUnit.SECONDS)
+            Thread.sleep(50);assertFalse(message.isDone)
+            home.countDown();creation.get(2,java.util.concurrent.TimeUnit.SECONDS);message.get(2,java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals(listOf("channelcreate","clientinfo","whoami","channellist","clientmove","sendtextmessage"),c.commands.map { it.name })
+        } finally { home.countDown();threads.shutdownNow() }
     }
 }

@@ -19,7 +19,7 @@ object QueryConnections {
             socket.connect(InetSocketAddress(config.host, config.port), config.connectTimeout.toMillis().toInt())
             socket.tcpNoDelay = true
             val connection = StreamQueryConnection(socket.getInputStream(), socket.getOutputStream(),
-                config.commandTimeout, config.minimumCommandInterval, socket::close)
+                config.commandTimeout, CommandBudget.of(config.host, config.minimumCommandInterval), socket::close)
             try {
                 connection.execute(command("login", "client_login_name" to config.username,
                     "client_login_password" to requireNotNull(config.password)))
@@ -46,7 +46,7 @@ object QueryConnections {
             val input = channel.inputStream
             val output = channel.outputStream
             channel.connect(config.connectTimeout.toMillis().toInt())
-            return StreamQueryConnection(input, output, config.commandTimeout, config.minimumCommandInterval) {
+            return StreamQueryConnection(input, output, config.commandTimeout, CommandBudget.of(config.host, config.minimumCommandInterval)) {
                 channel.disconnect()
                 session.disconnect()
             }

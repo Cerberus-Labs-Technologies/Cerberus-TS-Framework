@@ -49,6 +49,20 @@ Andere Ablehnungen des konfigurierten Namens brechen die Anmeldung weiterhin ab.
 Query ist kein normaler Voice-Client: Nicht alle Client-/Gruppen-/Rechteänderungen sind als Query-Event zugesichert.
 Autorisierung fragt `clientinfo` frisch ab; allgemeine Snapshots laufen nach 30 Sekunden ab.
 
+## Flood-Limit und Vorrang für Chat-Befehle
+
+TeamSpeak erlaubt standardmäßig 10 Query-Kommandos je 3 Sekunden (`serverinstance_serverquery_flood_commands` und `_flood_time`). Gezählt wird gleitend und pro IP-Adresse, also über alle Verbindungen hinweg. Danach antwortet der Server mit Fehler 524; wer weiter sendet, wird 10 Minuten gesperrt.
+
+`command.interval.ms` (Standard 350) legt den durchschnittlichen Abstand fest. Daraus ergibt sich ein Kontingent je 3,15 Sekunden, bei 350 ms also 9 Kommandos. Sie dürfen direkt aufeinander folgen:
+
+- Kommandos eines Chat-Befehls kommen zuerst an die Reihe, auch wenn das Plugin erst später aus einem eigenen Thread antwortet.
+- Alle anderen Abfragen (Plugins, Tasks, Webinterface) belegen höchstens 5 der 9 Plätze. Bei Dauerlast, etwa einem Import, dürfen sie nach rund 20 Sekunden das ganze Kontingent nutzen, dann mit gleichmäßigem Abstand.
+- Eine Abfrage, die 3,15 Sekunden gewartet hat, wird wie ein Chat-Befehl behandelt.
+- Nach Fehler 524 pausiert der Bot 3,15 Sekunden und wiederholt das Kommando einmal. Das Log enthält dazu eine Warnung.
+- Eine WebQuery-Anfrage zählt beim Server doppelt und wird entsprechend berechnet.
+
+Steht die Adresse des Bots in der Allowlist des Servers (TS3: `query_ip_allowlist.txt`), entfällt das Limit; dann kann `command.interval.ms=0` gesetzt werden. Ohne Allowlist führt ein kleinerer Wert zur Sperre. Teilen sich mehrere Bots eine Adresse, muss der Wert entsprechend steigen.
+
 ## WebQuery
 
 Die [TeamSpeak-Anleitung](https://community.teamspeak.com/t/webquery-discussion-help-3-12-0-onwards/7184)
