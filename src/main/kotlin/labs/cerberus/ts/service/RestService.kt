@@ -3,6 +3,7 @@ package labs.cerberus.ts.service
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
+import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import labs.cerberus.ts.rest.ControllerBindings
 import labs.cerberus.ts.rest.RestException
@@ -11,7 +12,10 @@ import java.io.InputStream
 import java.net.InetSocketAddress
 import java.net.URLDecoder
 import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 data class RestRequest @JvmOverloads constructor(val method: String, val path: String, val query: String?, val body: ByteArray,
@@ -70,8 +74,16 @@ class RestService(private val tokens: TokenService, database: DatabaseService? =
     }
     @Volatile private var routes: List<Route> = emptyList()
     private val mapper = ObjectMapper().registerKotlinModule().enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES, DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-    private val executor = Executors.newVirtualThreadPerTaskExecutor()
-    private val concurrency = Semaphore(64)
+    /** Reads what arrives: many callers may be slow, and waiting for them costs next to nothing here. */
+    private val readers = Executors.newVirtualThreadPerTaskExecutor()
+    /**
+     * Answers requests, on purpose not with virtual threads. Plugins and libraries wait while they hold a lock, and on
+     * Java 21 each such wait occupies one of the few threads that carry all virtual ones, about one per processor core.
+     * Once they all wait for a virtual thread that can no longer run, nothing is answered until the next restart.
+     */
+    private val handlers = ThreadPoolExecutor(MAXIMUM_REQUESTS, MAXIMUM_REQUESTS, 30, TimeUnit.SECONDS, LinkedBlockingQueue(),
+        Thread.ofPlatform().daemon().name("cerberus-web-", 1).factory()).apply { allowCoreThreadTimeOut(true) }
+    private val concurrency = Semaphore(MAXIMUM_REQUESTS)
     @Volatile private var http: HttpServer? = null
     private var closed = false
     @Volatile private var sessionAuthentication: ((RestRequest) -> Boolean)? = null
@@ -141,64 +153,75 @@ class RestService(private val tokens: TokenService, database: DatabaseService? =
     @Synchronized fun start(address: InetSocketAddress = InetSocketAddress("127.0.0.1", 8080)) {
         check(!closed && http == null)
         val server = HttpServer.create(address, 32)
-        server.executor = executor
+        server.executor = readers
         server.createContext("/") { exchange ->
-            val accepted = concurrency.tryAcquire()
-            var source: StreamBody? = null
-            try {
-                val path = exchange.requestURI.path
-                val route = routes.firstOrNull { it.method == exchange.requestMethod && it.match(path) != null }
-                val request = RestRequest(exchange.requestMethod, path, exchange.requestURI.rawQuery, byteArrayOf(),
-                    route?.match(path).orEmpty(), exchange.requestHeaders.entries.associate { it.key.lowercase() to it.value.toList() }).also {
-                    it.remoteAddress = exchange.remoteAddress.address.hostAddress
-                    it.secureTransport = exchange is com.sun.net.httpserver.HttpsExchange
-                }
-                var handled: RestRequest? = null
-                val response = try {
-                    when {
-                        !accepted -> RestResponse(503, mapOf("error" to "Busy"))
-                        !TokenService.validPath(path) || Regex("%(?:2f|5c|00)", RegexOption.IGNORE_CASE).containsMatchIn(exchange.requestURI.rawPath) -> RestResponse(400, mapOf("error" to "Invalid path"))
-                        (route?.secured != false) && !authorized(request) ->
-                            RestResponse(401, mapOf("error" to "Unauthorized"))
-                        route == null || !route.active.get() -> RestResponse(404, mapOf("error" to "Not found"))
-                        else -> {
-                            val length = request.headers["content-length"]?.singleOrNull()?.toLongOrNull()
-                            val body = if (route.streams) byteArrayOf() else exchange.requestBody.readNBytes(route.maximumBodyBytes.toInt() + 1)
-                            if (route.streams && length == null) RestResponse(411, mapOf("error" to "Content-Length required"))
-                            else if ((if (route.streams) length!! else body.size.toLong()) > route.maximumBodyBytes) RestResponse(413, mapOf("error" to "Body too large"))
-                            else route.action(request.copy(body = body, headers = request.headers +
-                                (request.sessionBearer?.let { mapOf("authorization" to listOf("Bearer $it")) } ?: emptyMap())).also {
-                                it.remoteAddress = request.remoteAddress; it.secureTransport = request.secureTransport
-                                it.actor = request.actor; it.webUser = request.webUser; handled = it
-                            }, exchange.requestBody)
-                        }
-                    }
-                } catch (e: RestException) { RestResponse(e.status, mapOf("error" to e.message)) }
-                catch (_: Exception) { RestResponse(500, mapOf("error" to "Internal server error")) }
-                if (request.method !in setOf("GET", "HEAD", "OPTIONS")) handled?.let { writeObserver?.invoke(it, route!!.path, response.status) }
-                val contentType = response.headers.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value ?: response.contentType
-                val stream = (response.body as? StreamBody)?.also { source = it }
-                val bytes = when {
-                    stream != null -> byteArrayOf()
-                    response.body is ByteArray -> response.body
-                    contentType.substringBefore(';').equals("application/json", true) -> mapper.writeValueAsBytes(response.body)
-                    response.body == null -> byteArrayOf()
-                    else -> response.body.toString().toByteArray(Charsets.UTF_8)
-                }
-                exchange.responseHeaders.set("Content-Type", contentType)
-                exchange.responseHeaders.set("X-Content-Type-Options", "nosniff")
-                response.headers.forEach { (name, value) -> exchange.responseHeaders.set(name, value) }
-                if (route?.secured == true || path.startsWith("/api/auth/")) exchange.responseHeaders.set("Cache-Control", "no-store")
-                val noBody = response.status in setOf(204, 304) || exchange.requestMethod == "HEAD"
-                val length = stream?.length ?: bytes.size.toLong()
-                exchange.sendResponseHeaders(response.status, if (noBody || length == 0L) -1 else length)
-                // A source that ends early leaves the promised length unfulfilled, which breaks the connection: the caller notices.
-                if (!noBody && length > 0) stream?.input?.transferTo(exchange.responseBody) ?: exchange.responseBody.write(bytes)
-            } catch (_: Exception) {
-                runCatching { exchange.sendResponseHeaders(500, -1) }
-            } finally { source?.let { runCatching { it.input.close() } }; exchange.close(); if (accepted) concurrency.release() }
+            if (!concurrency.tryAcquire()) refuse(exchange)
+            else try { handlers.submit { answer(exchange) }.get() } finally { concurrency.release() }
         }
         try { server.start(); http = server } catch (e: Exception) { server.stop(0); throw e }
+    }
+
+    private fun refuse(exchange: HttpExchange) = exchange.use {
+        val head = it.requestMethod == "HEAD"
+        it.responseHeaders.set("Content-Type", "application/json"); it.responseHeaders.set("X-Content-Type-Options", "nosniff")
+        it.responseHeaders.set("Cache-Control", "no-store")
+        it.sendResponseHeaders(503, if (head) -1 else BUSY.size.toLong())
+        if (!head) it.responseBody.write(BUSY)
+    }
+
+    private fun answer(exchange: HttpExchange) {
+        var source: StreamBody? = null
+        try {
+            val path = exchange.requestURI.path
+            val route = routes.firstOrNull { it.method == exchange.requestMethod && it.match(path) != null }
+            val request = RestRequest(exchange.requestMethod, path, exchange.requestURI.rawQuery, byteArrayOf(),
+                route?.match(path).orEmpty(), exchange.requestHeaders.entries.associate { it.key.lowercase() to it.value.toList() }).also {
+                it.remoteAddress = exchange.remoteAddress.address.hostAddress
+                it.secureTransport = exchange is com.sun.net.httpserver.HttpsExchange
+            }
+            var handled: RestRequest? = null
+            val response = try {
+                when {
+                    !TokenService.validPath(path) || Regex("%(?:2f|5c|00)", RegexOption.IGNORE_CASE).containsMatchIn(exchange.requestURI.rawPath) -> RestResponse(400, mapOf("error" to "Invalid path"))
+                    (route?.secured != false) && !authorized(request) ->
+                        RestResponse(401, mapOf("error" to "Unauthorized"))
+                    route == null || !route.active.get() -> RestResponse(404, mapOf("error" to "Not found"))
+                    else -> {
+                        val length = request.headers["content-length"]?.singleOrNull()?.toLongOrNull()
+                        val body = if (route.streams) byteArrayOf() else exchange.requestBody.readNBytes(route.maximumBodyBytes.toInt() + 1)
+                        if (route.streams && length == null) RestResponse(411, mapOf("error" to "Content-Length required"))
+                        else if ((if (route.streams) length!! else body.size.toLong()) > route.maximumBodyBytes) RestResponse(413, mapOf("error" to "Body too large"))
+                        else route.action(request.copy(body = body, headers = request.headers +
+                            (request.sessionBearer?.let { mapOf("authorization" to listOf("Bearer $it")) } ?: emptyMap())).also {
+                            it.remoteAddress = request.remoteAddress; it.secureTransport = request.secureTransport
+                            it.actor = request.actor; it.webUser = request.webUser; handled = it
+                        }, exchange.requestBody)
+                    }
+                }
+            } catch (e: RestException) { RestResponse(e.status, mapOf("error" to e.message)) }
+            catch (_: Exception) { RestResponse(500, mapOf("error" to "Internal server error")) }
+            if (request.method !in setOf("GET", "HEAD", "OPTIONS")) handled?.let { writeObserver?.invoke(it, route!!.path, response.status) }
+            val contentType = response.headers.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value ?: response.contentType
+            val stream = (response.body as? StreamBody)?.also { source = it }
+            val bytes = when {
+                stream != null -> byteArrayOf()
+                response.body is ByteArray -> response.body
+                contentType.substringBefore(';').equals("application/json", true) -> mapper.writeValueAsBytes(response.body)
+                response.body == null -> byteArrayOf()
+                else -> response.body.toString().toByteArray(Charsets.UTF_8)
+            }
+            exchange.responseHeaders.set("Content-Type", contentType)
+            exchange.responseHeaders.set("X-Content-Type-Options", "nosniff")
+            response.headers.forEach { (name, value) -> exchange.responseHeaders.set(name, value) }
+            if (route?.secured == true || path.startsWith("/api/auth/")) exchange.responseHeaders.set("Cache-Control", "no-store")
+            val noBody = response.status in setOf(204, 304) || exchange.requestMethod == "HEAD"
+            val length = stream?.length ?: bytes.size.toLong()
+            exchange.sendResponseHeaders(response.status, if (noBody || length == 0L) -1 else length)
+            // A source that ends early leaves the promised length unfulfilled, which breaks the connection: the caller notices.
+            if (!noBody && length > 0) stream?.input?.transferTo(exchange.responseBody) ?: exchange.responseBody.write(bytes)
+        } catch (_: Exception) {
+            runCatching { exchange.sendResponseHeaders(500, -1) }
+        } finally { source?.let { runCatching { it.input.close() } }; exchange.close() }
     }
 
     private fun authorized(request: RestRequest): Boolean {
@@ -213,7 +236,13 @@ class RestService(private val tokens: TokenService, database: DatabaseService? =
 
     @Synchronized override fun close() {
         if (closed) return
-        closed = true; http?.stop(0); http = null; executor.shutdownNow()
+        closed = true; http?.stop(0); http = null; readers.shutdownNow(); handlers.shutdownNow()
         routes.forEach { it.active.set(false) }; routes = emptyList()
+    }
+
+    private companion object {
+        const val MAXIMUM_REQUESTS = 64
+        /** Ready to send, so that refusing takes no more than writing it. */
+        val BUSY = """{"error":"Busy"}""".toByteArray()
     }
 }

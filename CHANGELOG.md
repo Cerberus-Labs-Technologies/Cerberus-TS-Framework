@@ -8,6 +8,8 @@
 
 - Für Plugins: Eine Route erfährt, welches Web-Konto anfragt (`request.webUser`), und kann ins Protokoll schreiben (`request.audit`). Seiten lassen sich auf bestimmte Konten beschränken, `streamRoute` und `StreamBody` reichen große Dateien durch, im Browser gibt es `api.upload` und `api.url`. Beschrieben in `docs/web.md`.
 
+- Das Webinterface bleibt auch auf Rechnern mit wenigen Prozessorkernen erreichbar. Bisher konnten einige gleichzeitige Anfragen, die auf eine Sperre warteten, alle übrigen aufhalten, im ungünstigsten Fall bis zum nächsten Neustart.
+
 - Bibliotheken aktualisiert: jsch 2.28.10, Jackson 2.23.1, Hibernate 7.4.18 und Angus Mail 2.0.5. jsch prüft den SSH-Host-Key des Servers strenger und beachtet in `known_hosts` jetzt auch Ausschlüsse (`!name`) und `@revoked` mit Platzhaltern. Übliche Einträge gelten unverändert.
 
 - Clients im Webinterface moderieren: anstupsen, verschieben, kicken und bannen, auch nachdem jemand den Server verlassen hat. Die neue Seite „Moderation“ zeigt die Bannliste und ein Protokoll, welches Web-Konto wann was geändert hat (`<data.directory>/web/audit.jsonl`). Alles davon ist Administratoren vorbehalten. API-Tokens mit `GET /api/web/*` können Bannliste und Protokoll lesen. API und nötige Query-Rechte stehen in `docs/web.md`.
