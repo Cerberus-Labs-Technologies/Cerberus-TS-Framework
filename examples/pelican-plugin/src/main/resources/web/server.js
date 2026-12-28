@@ -78,6 +78,12 @@ export class ServerCard {
     this.stop = this.powerButton("Stoppen", "stop");
     this.restart = this.powerButton("Neustart", "restart");
     this.kill = this.powerButton("Sofort beenden", "kill", "game-danger");
+    this.remove = button(
+      "Server löschen",
+      () => this.askRemoval(),
+      "game-danger",
+    );
+    this.removal = el("div", { class: "game-removal" });
     this.body = el("div", { class: "game-body", hidden: true });
     this.node = el(
       "article",
@@ -109,8 +115,10 @@ export class ServerCard {
           this.stop,
           this.restart,
           this.kill,
+          this.remove,
         ),
       ),
+      this.removal,
       el(
         "div",
         { class: "game-meters" },
@@ -175,6 +183,7 @@ export class ServerCard {
     say(this.address, server.address || "Noch keine Adresse");
     this.address.hidden = !server.address && server.state === "unknown";
     this.copy.hidden = !server.address;
+    this.remove.hidden = !server.id || this.removal.hasChildNodes();
     this.owner.hidden = !this.admin;
     if (this.admin)
       say(
@@ -385,6 +394,29 @@ export class ServerCard {
     };
   }
 
+  askRemoval() {
+    const { api, server } = this;
+    if (!server.deletable) {
+      api.notify(
+        `„${server.name}“ wurde im Panel angelegt und lässt sich nur dort löschen.`,
+        "error",
+      );
+      return;
+    }
+    ask(this.removal, api, {
+      instead: this.remove,
+      title: `„${server.name}“ endgültig löschen?`,
+      text: "Welt, Dateien und alle Backups gehen verloren.",
+      action: "Endgültig löschen",
+      name: server.name,
+      run: async () => {
+        await this.request("", json("DELETE", { expectedName: server.name }));
+        api.notify(`„${server.name}“ wurde gelöscht.`);
+        await this.refresh();
+      },
+    });
+  }
+
   /** Rare and far-reaching actions, each closed until it is wanted. */
   danger(ready) {
     const { api, server, admin } = this;
@@ -436,36 +468,6 @@ export class ServerCard {
                 await this.refresh();
               },
             }),
-          ),
-        ),
-      );
-    }
-    if (server.deletable && server.id) {
-      const host = el("div");
-      sections.push(
-        section(
-          "Server löschen",
-          "Welt, Dateien und alle Backups werden endgültig gelöscht.",
-          host,
-          button(
-            "Server löschen",
-            (event) =>
-              ask(host, api, {
-                instead: event.currentTarget,
-                title: `„${this.server.name}“ endgültig löschen?`,
-                action: "Endgültig löschen",
-                name: this.server.name,
-                run: async () => {
-                  const { name } = this.server;
-                  await this.request(
-                    "",
-                    json("DELETE", { expectedName: name }),
-                  );
-                  api.notify(`„${name}“ wurde gelöscht.`);
-                  await this.refresh();
-                },
-              }),
-            "game-danger",
           ),
         ),
       );

@@ -460,24 +460,50 @@ try {
     await notice(player, "Dein Platz ist belegt.");
     await shot(admin, "verwaltung");
   });
-  await check("deleting needs the exact name", async () => {
-    await player.getByText("Server löschen", { exact: true }).first().click();
-    await button(player, "Server löschen").click();
-    const confirm = button(player, "Endgültig löschen");
-    await expect(confirm).toBeDisabled();
-    await field(player, "Zur Bestätigung „Survival“ eingeben").fill("survival");
-    await expect(confirm).toBeDisabled();
-    await field(player, "Zur Bestätigung „Survival“ eingeben").fill("Survival");
-    await confirm.click();
-    await expect(player.locator(".game-server")).toHaveCount(1);
-    await expect(card.getByRole("heading", { level: 2 })).toHaveText(
-      "Altbestand",
-    );
-    assert.deepEqual(
-      (await panel("state")).map((server) => server.name),
-      ["Altbestand"],
-    );
-  });
+  await check(
+    "a server is deleted from its card, by its exact name",
+    async () => {
+      const survival = player.locator(".game-server").filter({
+        has: player.getByRole("heading", { name: "Survival" }),
+      });
+      const foreign = player.locator(".game-server").filter({
+        has: player.getByRole("heading", { name: "Altbestand" }),
+      });
+      await player.reload();
+      await expect(survival.locator(".game-body")).toBeHidden();
+      // Only what the framework created: the other one was made in the panel.
+      await button(foreign, "Server löschen").click();
+      await expect(
+        player.getByText("lässt sich nur dort löschen"),
+      ).toBeVisible();
+      await expect(button(player, "Endgültig löschen")).toHaveCount(0);
+      const remove = button(survival, "Server löschen");
+      await remove.click();
+      const confirm = button(survival, "Endgültig löschen");
+      const typed = field(survival, "Zur Bestätigung „Survival“ eingeben");
+      await expect(typed).toBeFocused();
+      await expect(confirm).toBeDisabled();
+      await typed.fill("survival");
+      await expect(confirm).toBeDisabled();
+      // The question outlives the regular updates of the list.
+      await player.waitForTimeout(6000);
+      await expect(remove).toBeHidden();
+      await expect(typed).toHaveValue("survival");
+      await shot(player, "loeschen");
+      await typed.press("Escape");
+      await expect(remove).toBeFocused();
+      await remove.click();
+      // Phones like to add a space after a word.
+      await typed.fill("Survival ");
+      await confirm.click();
+      await expect(player.locator(".game-server")).toHaveCount(1);
+      await expect(foreign).toHaveCount(1);
+      assert.deepEqual(
+        (await panel("state")).map((server) => server.name),
+        ["Altbestand"],
+      );
+    },
+  );
   await check("the change log names who did what", async () => {
     await admin
       .getByRole("navigation", { name: "Hauptnavigation" })

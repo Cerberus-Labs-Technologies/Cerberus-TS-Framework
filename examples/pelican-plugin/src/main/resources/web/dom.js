@@ -110,7 +110,7 @@ export async function run(api, control, action) {
   }
 }
 /**
- * Asks in place, right where the action was chosen. With `name` the button stays locked until exactly that was typed.
+ * Asks in place, right where the action was chosen. With `name` the button stays locked until that was typed.
  * Only one question is open per host; `instead` is hidden as long as it is.
  */
 export function ask(host, api, options) {
@@ -136,7 +136,8 @@ export function ask(host, api, options) {
   if (typed) {
     confirm.disabled = true;
     typed.addEventListener("input", () => {
-      confirm.disabled = typed.value !== options.name;
+      // Phones like to add a space after a word.
+      confirm.disabled = typed.value.trim() !== options.name.trim();
     });
     typed.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
