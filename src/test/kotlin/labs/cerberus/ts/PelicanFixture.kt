@@ -29,7 +29,8 @@ class PelicanFixture @JvmOverloads constructor(private val startMillis: Long = 6
         val commands = CopyOnWriteArrayList<String>()
     }
     private val mapper = jacksonObjectMapper()
-    private val workers = Executors.newVirtualThreadPerTaskExecutor()
+    /** Platform threads: the real panel is another computer and does not compete with the framework for the carriers of virtual ones. */
+    private val workers = Executors.newCachedThreadPool()
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "pelican-fixture").apply { isDaemon = true } }
     val technical = Account(7, UUID.randomUUID().toString(), "cerberus-ts", false, "pacc_technical0000")
     val owner = Account(1, UUID.randomUUID().toString(), "betreiber", true, "pacc_owner00000000")
@@ -45,6 +46,9 @@ class PelicanFixture @JvmOverloads constructor(private val startMillis: Long = 6
     /** What happens to the next requests to create a server: "", "refuse", "lost answer", "lost request" or "silent". */
     @Volatile var creating = ""
     @Volatile var down = false
+    /** While this is set, the panel takes requests but answers none of them. */
+    @Volatile var held: java.util.concurrent.CountDownLatch? = null
+    @Volatile var backupsFinish = true
     @Volatile var uploadLimit = 256L * 1024 * 1024
     @Volatile var freePorts = 100
     private val tickets = ConcurrentHashMap<String, String>()
@@ -52,6 +56,8 @@ class PelicanFixture @JvmOverloads constructor(private val startMillis: Long = 6
     private val sockets = ConcurrentHashMap<Socket, String>()
     val origins = CopyOnWriteArrayList<String>()
     val consoleTickets = java.util.concurrent.atomic.AtomicInteger()
+    /** What consoles asked their node for, as "server event", once it has been answered. */
+    val asked = CopyOnWriteArrayList<String>()
 
     private val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         executor = workers
@@ -104,6 +110,7 @@ class PelicanFixture @JvmOverloads constructor(private val startMillis: Long = 6
         val key = exchange.requestHeaders.getFirst("Authorization")?.removePrefix("Bearer ").orEmpty()
         requests += "${exchange.requestMethod} ${exchange.requestURI} $key".trim()
         if (path.startsWith("/fixture/")) { answer(exchange, 200, mapper.writeValueAsBytes(operate(path, query)), "application/json"); return }
+        held?.await()
         if (down) { answer(exchange, 503, "<html>Service Unavailable</html>".toByteArray(), "text/html"); return }
         if (path.startsWith("/node/")) { nodeRequest(exchange, path, query); return }
         val raw = exchange.requestBody.readAllBytes()
@@ -179,6 +186,7 @@ class PelicanFixture @JvmOverloads constructor(private val startMillis: Long = 6
         server.status = "installing"
         later(installMillis) { server.status = null; if (start) power(server, "start") }
     }
+    private fun finish(backup: Backup) { if (backupsFinish) backup.completedAt = OffsetDateTime.now().toString() else later(startMillis) { finish(backup) } }
     private fun later(millis: Long, action: () -> Unit) { try { timer.schedule({ runCatching(action) }, millis, TimeUnit.MILLISECONDS) } catch (_: RejectedExecutionException) {} }
 
     private fun client(account: Account, method: String, path: List<String>, query: Map<String, String>, raw: ByteArray, body: () -> JsonNode): Any {
@@ -217,7 +225,7 @@ class PelicanFixture @JvmOverloads constructor(private val startMillis: Long = 6
             "POST backups" -> {
                 if (server.backups.size >= server.backupLimit) refuse(400, "TooManyBackupsException", "Cannot create a new backup, this server has reached its limit of ${server.backupLimit} backups.")
                 val backup = Backup(UUID.randomUUID().toString(), body()["name"].asText().ifEmpty { "Backup vom 28.12.2026" }, server.files.mapValues { it.value.orElse(null) }, false, OffsetDateTime.now().withNano(0).toString(), null)
-                server.backups += backup; later(startMillis) { backup.completedAt = OffsetDateTime.now().toString() }; item(described(backup))
+                server.backups += backup; later(startMillis) { finish(backup) }; item(described(backup))
             }
             else -> {
                 val backup = server.backups.firstOrNull { path[2] == "backups" && it.uuid == path[3] } ?: refuse(404, "NotFoundHttpException", "")
@@ -350,6 +358,7 @@ class PelicanFixture @JvmOverloads constructor(private val startMillis: Long = 6
                         "send logs" -> server.log.forEach { frame(socket, "console output", it) }
                         "send stats" -> frame(socket, "stats", statistics(server))
                     }
+                    asked += "$uuid ${message["event"].asText()}"
                 }
             } catch (_: IOException) {} finally { sockets.remove(socket) }
         }

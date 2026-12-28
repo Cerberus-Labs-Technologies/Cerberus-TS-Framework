@@ -16,9 +16,11 @@ internal data class ConsoleView(val epoch: Int, val lines: List<ConsoleLine>, va
 /**
  * One connection per server to its node, shared by everyone who is watching and closed when nobody has asked for a minute.
  * The panel hands out at most five console tickets per server and minute, so a lost connection waits before it tries again.
+ * Java 21 sometimes keeps quiet about a connection that ends right after a message. Then only the third [ping] fails.
  */
 internal class Consoles(private val http: HttpClient, private val panel: () -> Panel, private val changed: () -> Unit,
-    private val idle: Duration = Duration.ofSeconds(60), private val pause: Duration = Duration.ofSeconds(15)) : AutoCloseable {
+    private val idle: Duration = Duration.ofSeconds(60), private val pause: Duration = Duration.ofSeconds(15),
+    private val ping: Duration = Duration.ofSeconds(5)) : AutoCloseable {
     private val links = ConcurrentHashMap<String, Link>()
     private val worker = Executors.newVirtualThreadPerTaskExecutor()
     private val timer = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("cerberus-pelican-console").factory())
@@ -41,6 +43,7 @@ internal class Consoles(private val http: HttpClient, private val panel: () -> P
         private var number = 0L
         private var epoch = 1
         private var socket: WebSocket? = null
+        private var sending: CompletableFuture<*> = CompletableFuture.completedFuture(null)
         private var ready = false
         private var state: String? = null
         private var usage: Usage? = null
@@ -58,7 +61,7 @@ internal class Consoles(private val http: HttpClient, private val panel: () -> P
         fun maintain() {
             val now = System.nanoTime()
             if (now - watched > idle.toNanos()) { if (links.remove(uuid, this)) close(); return }
-            val open = synchronized(this) { socket?.takeIf { ready && now - pinged > PING.toNanos() }?.also { pinged = now } }
+            val open = synchronized(this) { socket?.takeIf { ready && now - pinged > ping.toNanos() }?.also { pinged = now } }
             if (open != null) open.sendPing(ByteBuffer.allocate(0)).whenComplete { _, error -> if (error != null) lost(open, null) }
             connect()
         }
@@ -73,16 +76,19 @@ internal class Consoles(private val http: HttpClient, private val panel: () -> P
                     val current = panel(); val ticket = current.console(uuid)
                     // The node accepts only connections that come from the panel's own page.
                     val opened = http.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(10)).header("Origin", current.origin).buildAsync(URI(ticket.socket), this).get(15, TimeUnit.SECONDS)
-                    val keep = synchronized(this) { if (closed) false else { socket = opened; ready = false; partial.clear(); true } }
+                    val keep = synchronized(this) { if (closed) false else { socket = opened; sending = CompletableFuture.completedFuture(null); ready = false; partial.clear(); true } }
                     if (keep) send(opened, "auth", ticket.token) else opened.abort()
                 } catch (e: PanelException) { fail(e.message) }
                 catch (_: Exception) { fail("Die Konsole des Server-Nodes ist nicht erreichbar.") }
                 finally { connecting.set(false) }
             } } catch (_: RejectedExecutionException) { connecting.set(false) }
         }
+        /** One after the other: the socket refuses a message while the one before still counts as being sent, even if the node has already answered it. */
         private fun send(target: WebSocket, event: String, vararg arguments: String) {
-            target.sendText(mapper.writeValueAsString(mapOf("event" to event, "args" to arguments.toList())), true)
-                .whenComplete { _, error -> if (error != null) lost(target, null) }
+            val message = mapper.writeValueAsString(mapOf("event" to event, "args" to arguments.toList()))
+            synchronized(this) {
+                sending = sending.handle { _, _ -> }.thenCompose { target.sendText(message, true) }.whenComplete { _, error -> if (error != null) lost(target, null) }
+            }
         }
         @Synchronized private fun fail(message: String?) { problem = message }
         private fun lost(target: WebSocket, message: String?) {
@@ -140,7 +146,6 @@ internal class Consoles(private val http: HttpClient, private val panel: () -> P
         const val KEPT_LINES = 500
         private const val MAXIMUM_MESSAGE = 1024 * 1024
         private const val EULA = "you need to agree to the eula"
-        private val PING = Duration.ofSeconds(25)
         private val ESCAPES = Regex("\u001B(?:\\[[0-?]*[ -/]*[@-~]|\\][^\u0007\u001B]*(?:\u0007|\u001B\\\\)?|[@-Z\\\\^_])")
         /** Terminal colours and cursor movement mean nothing in a browser. */
         fun plain(line: String) = line.replace(ESCAPES, "").filter { it == '\t' || !it.isISOControl() }

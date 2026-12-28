@@ -10,6 +10,7 @@ import labs.cerberus.ts.web.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.api.parallel.*
+import java.lang.reflect.Proxy
 import java.net.URI
 import java.net.URLClassLoader
 import java.net.URLEncoder
@@ -271,22 +272,77 @@ class PelicanPluginTest {
         setup.call(409, "POST", "/servers/$id/command", mapOf("command" to "list"), alice)
         for (bad in listOf("", "a\nb", "x".repeat(1001))) setup.call(400, "POST", "/servers/$id/command", mapOf("command" to bad), alice)
         setup.panel.expire(id); eventually("Verbindung verlängert") { setup.panel.consoleTickets.get() == 2 }; assertEquals(epoch, view()["epoch"].asInt()); assertEquals(1, setup.panel.watchers(id))
+        // Nothing may be on its way when the connection ends: Java 21 would sometimes not report the end at once.
+        eventually("neues Ticket angenommen") { setup.panel.asked.count { it == "$id auth" } == 2 }; setup.panel.print(server, "Ende"); eventually("letzte Zeile") { view()["lines"].last()["text"].asText() == "Ende" }
         setup.panel.drop(id); eventually("Abbruch bemerkt") { !view()["connected"].asBoolean() }; assertContains(view()["problem"].asText(), "neu aufgebaut")
         // Reconnecting waits, because the panel hands out only five tickets a minute.
         repeat(20) { view() }; assertEquals(2, setup.panel.consoleTickets.get())
         // The list shows what the open console knows instead of the panel's older value.
         setup.call(400, "POST", "/servers/$id/power", mapOf("signal" to "explode"), alice)
     }
-    @Test fun `a console nobody watches is closed`() = PelicanFixture().use { panel ->
-        // Built by hand, because the plugin itself waits a whole minute.
-        val server = panel.add("Survival"); val http = HttpClient.newHttpClient()
+    /** Built by hand, because the plugin itself waits a whole minute until it closes a console. */
+    private fun consoles(panel: PelicanFixture, idle: Long = 60, pause: Long = 15, ping: Long = 5, http: HttpClient = HttpClient.newHttpClient(), action: (watch: (String) -> Unit) -> Unit) {
         URLClassLoader(arrayOf(Path.of(System.getProperty("cerberus.pelican.jar")).toUri().toURL()), javaClass.classLoader).use { loader ->
             fun make(name: String, vararg arguments: Any) = loader.loadClass("labs.cerberus.ts.pelican.$name").constructors.first { it.parameterCount == arguments.size }.newInstance(*arguments)
             val client = make("Panel", panel.url, panel.applicationKey, panel.technical.key, http)
-            (make("Consoles", http, { client }, {}, Duration.ofSeconds(2), Duration.ofSeconds(15)) as AutoCloseable).use { consoles ->
-                consoles.javaClass.getMethod("watch", String::class.java).invoke(consoles, server.uuid)
-                eventually("verbunden") { panel.watchers(server.uuid) == 1 }; eventually("getrennt") { panel.watchers(server.uuid) == 0 }
+            (make("Consoles", http, { client }, {}, Duration.ofSeconds(idle), Duration.ofSeconds(pause), Duration.ofSeconds(ping)) as AutoCloseable).use { consoles ->
+                action { uuid -> consoles.javaClass.getMethod("watch", String::class.java).invoke(consoles, uuid) }
             }
+        }
+    }
+    @Test fun `a console nobody watches is closed`() = PelicanFixture().use { panel ->
+        val server = panel.add("Survival")
+        consoles(panel, idle = 2) { watch ->
+            watch(server.uuid); eventually("verbunden") { panel.watchers(server.uuid) == 1 }; eventually("getrennt") { panel.watchers(server.uuid) == 0 }
+        }
+    }
+    /** Its WebSockets send at once but take a moment to say so. Like Java's own, they refuse a message until then. If [silent], they do not report the end of a connection. */
+    private class OddSockets(private val silent: Boolean = false, private val real: HttpClient = newHttpClient()) : HttpClient() {
+        private val sockets = ConcurrentHashMap<WebSocket, WebSocket>()
+        private fun <T> wrap(type: Class<T>, target: Any, call: (name: String, arguments: Array<Any?>, forward: (Array<Any?>) -> Any?) -> Any?): T =
+            type.cast(Proxy.newProxyInstance(javaClass.classLoader, arrayOf(type)) { _, method, given ->
+                call(method.name, given ?: emptyArray()) { method.invoke(target, *it) } })
+        private fun slow(socket: WebSocket): WebSocket = sockets.computeIfAbsent(socket) { val sending = Semaphore(1)
+            wrap(WebSocket::class.java, socket) { name, arguments, forward -> when {
+                name != "sendText" -> forward(arguments)
+                !sending.tryAcquire() -> CompletableFuture.failedFuture<WebSocket>(IllegalStateException("Send pending"))
+                else -> (forward(arguments) as CompletableFuture<*>).thenApplyAsync({ sending.release(); slow(socket) }, CompletableFuture.delayedExecutor(100, TimeUnit.MILLISECONDS))
+            } } }
+        override fun newWebSocketBuilder() = object : WebSocket.Builder {
+            private val builder = real.newWebSocketBuilder()
+            override fun header(name: String, value: String) = apply { builder.header(name, value) }
+            override fun connectTimeout(timeout: Duration) = apply { builder.connectTimeout(timeout) }
+            override fun subprotocols(first: String, vararg others: String) = apply { builder.subprotocols(first, *others) }
+            override fun buildAsync(uri: URI, listener: WebSocket.Listener): CompletableFuture<WebSocket> =
+                builder.buildAsync(uri, wrap(WebSocket.Listener::class.java, listener) { name, arguments, forward ->
+                    arguments[0] = slow(arguments[0] as WebSocket); if (silent && name in setOf("onClose", "onError")) null else forward(arguments) }).thenApply(::slow)
+        }
+        override fun <T> send(request: HttpRequest, handler: HttpResponse.BodyHandler<T>): HttpResponse<T> = real.send(request, handler)
+        override fun <T> sendAsync(request: HttpRequest, handler: HttpResponse.BodyHandler<T>) = real.sendAsync(request, handler)
+        override fun <T> sendAsync(request: HttpRequest, handler: HttpResponse.BodyHandler<T>, push: HttpResponse.PushPromiseHandler<T>?) = real.sendAsync(request, handler, push)
+        override fun cookieHandler() = real.cookieHandler()
+        override fun connectTimeout() = real.connectTimeout()
+        override fun followRedirects() = real.followRedirects()
+        override fun proxy() = real.proxy()
+        override fun sslContext() = real.sslContext()
+        override fun sslParameters() = real.sslParameters()
+        override fun authenticator() = real.authenticator()
+        override fun version() = real.version()
+        override fun executor() = real.executor()
+    }
+    @Test fun `a console keeps its connection when the node answers at once`() = PelicanFixture().use { panel ->
+        val server = panel.add("Survival")
+        consoles(panel, http = OddSockets()) { watch ->
+            watch(server.uuid); eventually("fragt nach Ausgabe und Werten") { panel.asked.containsAll(listOf("send logs", "send stats").map { "${server.uuid} $it" }) }
+            assertEquals(1, panel.watchers(server.uuid)); assertEquals(1, panel.consoleTickets.get())
+        }
+    }
+    @Test fun `a console notices by itself that its connection is gone`() = PelicanFixture().use { panel ->
+        val server = panel.add("Survival")
+        consoles(panel, pause = 1, ping = 1, http = OddSockets(silent = true)) { watch ->
+            // Only once everything has been sent, or the next message would find out.
+            watch(server.uuid); eventually("verbunden") { "${server.uuid} send stats" in panel.asked }; panel.drop(server.uuid)
+            eventually("neu verbunden", 15) { panel.consoleTickets.get() == 2 && panel.watchers(server.uuid) == 1 }
         }
     }
     @Test fun `starting needs the Minecraft agreement and shows progress at once`() = installed { setup ->
@@ -386,8 +442,8 @@ class PelicanPluginTest {
     @Test fun `backups are made, restored and removed`() = installed { setup ->
         val template = setup.template()["id"].asText(); val alice = setup.member("Alice"); val id = setup.create(alice, template)["id"].asText(); val server = setup.server(id)
         fun backups() = setup.call(200, "GET", "/servers/$id/backups", login = alice)
-        setup.call(204, "POST", "/servers/$id/backups", mapOf("name" to "Vor dem Umbau"), alice)
-        assertEquals("running", backups().single()["state"].asText()); eventually("fertig") { backups().single()["state"].asText() == "done" }
+        setup.panel.backupsFinish = false; setup.call(204, "POST", "/servers/$id/backups", mapOf("name" to "Vor dem Umbau"), alice)
+        assertEquals("running", backups().single()["state"].asText()); setup.panel.backupsFinish = true; eventually("fertig") { backups().single()["state"].asText() == "done" }
         val backup = backups().single(); val path = "/servers/$id/backups/${backup["id"].asText()}"
         setup.call(204, "POST", "/servers/$id/backups", mapOf("name" to ""), alice); assertContains(setup.call(400, "POST", "/servers/$id/backups", mapOf("name" to ""), alice)["error"].asText(), "Backup-Limit")
         server.files.clear(); setup.call(204, "POST", "$path/restore", mapOf("name" to "Vor dem Umbau", "truncate" to false), alice); assertTrue(server.files.containsKey("/server.properties"))
@@ -447,6 +503,23 @@ class PelicanPluginTest {
         setup.panel.down = false; eventually("wieder da") { problem() == null }; setup.panel.close()
         eventually("nicht erreichbar") { problem(setup.admin)?.contains("nicht erreichbar") == true }; assertFalse("127.0.0.1" in setup.list(alice).toString())
         setup.call(200, "GET", "/admin")
+    }
+    @Test fun `a slow panel holds up nobody who does not need it`() = installed { setup ->
+        fun listed() = setup.panel.requests.count { it.startsWith("GET /api/client?") }
+        val answer = CountDownLatch(1); setup.panel.held = answer; val before = listed()
+        Executors.newCachedThreadPool().use { people ->
+            val first = people.submit(Callable { setup.list() })
+            try {
+                eventually("Panel gefragt") { listed() > before }
+                // Together one more than there are processor cores, but below the limit of the web interface.
+                val others = List(Runtime.getRuntime().availableProcessors().coerceAtMost(50)) { people.submit(Callable { setup.list() }) }
+                repeat(20) { setup.web.expect(200, "GET", "/api/auth/session", headers = setup.admin); Thread.sleep(25) }
+                assertTrue((others + first).none { it.isDone }); answer.countDown()
+                for (person in others + first) assertEquals(true, person.get(10, TimeUnit.SECONDS)["connected"].asBoolean())
+                // A second question is fine: on a slow computer the first answer may already be too old.
+                assertTrue(listed() - before <= 2, "Alle Wartenden teilen sich eine Antwort")
+            } finally { setup.panel.held = null; answer.countDown() }
+        }
     }
     private companion object { const val API = "/api/plugins/pelican" }
 }
