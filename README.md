@@ -70,6 +70,7 @@ Siehe [offizielle TS6-Konfiguration](https://github.com/teamspeak/teamspeak6-ser
 `!grant`, `!group-create`, `!group-link` benötigen `cerberus.permissions.manage`.
 Mit `CERBERUS_ADMIN_UID` lässt sich eine vertrauenswürdige UID beim Start als Framework-Administrator einrichten.
 Ein TeamSpeak-Serveradmin erhält diese Rechte nicht automatisch.
+Im Webinterface verwaltet die Seite [Bot-Rechte](docs/web.md#bot-rechte-verwalten) Personen und Gruppen.
 
 ## Plugins
 

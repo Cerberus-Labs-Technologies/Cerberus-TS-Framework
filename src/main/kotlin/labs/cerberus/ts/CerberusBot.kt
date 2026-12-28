@@ -99,17 +99,17 @@ class CerberusBot @JvmOverloads constructor(val config: BotConfig,
             })
             if (web != null) {
                 resources.own(labs.cerberus.ts.web.WebAuthApi(webAccounts!!, rest))
-                resources.own(commands.register("web-setup", "Create a first-admin setup code (local console only)", "cerberus.web.admin") { command ->
+                resources.own(commands.registerConsole("web-setup", "Create a first-admin setup code (local console only)", "cerberus.web.admin") { command ->
                     require(command.clientId == null) { "Web-Einrichtung nur in der lokalen Konsole." }
                     command.reply("Einrichtungscode (15 Minuten gültig): ${webAccounts.setupCode()}")
                 })
-                resources.own(commands.register("web-reset-password", "Reset a web user's password (local console only)", "cerberus.web.admin") { command ->
+                resources.own(commands.registerConsole("web-reset-password", "Reset a web user's password (local console only)", "cerberus.web.admin") { command ->
                     require(command.clientId == null) { "Passwort-Zurücksetzen nur in der lokalen Konsole." }
                     require(command.parsed.arguments.size == 1) { "web-reset-password <Benutzername>" }
                     command.reply("Neues Passwort: ${webAccounts.resetPassword(command.parsed.arguments.single())}")
                 })
                 resources.own(labs.cerberus.ts.web.WebControlApi(this, rest))
-                resources.own(commands.register("web-token", "Create a web access token (local console only)", "cerberus.web.admin") { command ->
+                resources.own(commands.registerConsole("web-token", "Create a web access token (local console only)", "cerberus.web.admin") { command ->
                     require(command.clientId == null) { "Web-Zugriffstokens werden nur in der lokalen Konsole erstellt." }
                     val scopes = setOf("GET", "POST", "PUT", "PATCH", "DELETE").flatMap { verb -> listOf("$verb /api/web/*", "$verb /api/plugins/*") }.toSet()
                     command.reply(tokens.generate(scopes, java.time.Duration.ofHours(24)))

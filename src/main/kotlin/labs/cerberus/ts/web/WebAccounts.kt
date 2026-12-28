@@ -198,8 +198,8 @@ class WebAccounts(private val file: Path, publicUrl: String? = System.getenv("CE
     }
     companion object {
         const val COOKIE = "cerberus_session"
-        /** Contain IP addresses and who did what, so even reading them needs an administrator. */
-        private val ADMIN_ONLY = listOf("/api/web/bans", "/api/web/audit")
+        /** Contain IP addresses, who did what and who may do what, so even reading them needs an administrator. */
+        private val ADMIN_ONLY = listOf("/api/web/bans", "/api/web/audit", "/api/web/bot-permissions")
         // Console selection can include its label, terminal colours, wrapped lines or invisible clipboard marks.
         // Preserve every meaningful character (including case, '-' and '_'); never extract a code from arbitrary text.
         private fun normalizeSetupCode(value: String): String? {

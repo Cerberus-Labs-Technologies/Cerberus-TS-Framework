@@ -13,6 +13,7 @@ class WebControlApi(private val bot: CerberusBot, rest: RestService) : AutoClose
         scope.own(WebAudit(bot.config.dataDirectory.resolve("web/audit.jsonl"), rest))
         scope.own(WebAdministrationApi(bot.server, rest))
         scope.own(WebModerationApi(bot.server, rest))
+        scope.own(WebPermissionApi(bot.server, bot.permissions, bot.commands, bot.config.adminUniqueId, rest))
         scope.own(WebPluginApi(bot.plugins, rest))
         scope.own(WebMusicApi(bot.music, rest))
     }

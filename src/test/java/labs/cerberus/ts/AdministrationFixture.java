@@ -12,7 +12,8 @@ public final class AdministrationFixture implements QueryConnection {
     private int nextChannel = 40, nextGroup = 40, nextBan = 1;
     private final Map<Integer, Map<String,String>> clients = new LinkedHashMap<>();
     private final Map<Integer, Map<String,String>> bans = new LinkedHashMap<>();
-    private final Map<String, String> knownClients = Map.of("fixture-alice","UI-Testnutzer","fixture-bot","Musik-Testclient","fixture-gone","Schon weg");
+    private final Map<String, String> knownClients = Map.of("fixture-alice","UI-Testnutzer","fixture-bot","Musik-Testclient","fixture-gone","Schon weg","fixture-owner","Betreiber");
+    private final Map<String, String> databaseIds = Map.of("fixture-alice","7","fixture-bot","8","fixture-gone","9","fixture-owner","10");
     private final Map<Integer, Map<String,String>> channels = new LinkedHashMap<>();
     private final Map<String, Map<Integer, Map<String,String>>> groups = new HashMap<>();
     private final Map<String, Map<Integer,Map<String,String>>> permissions = new HashMap<>();
@@ -88,7 +89,7 @@ public final class AdministrationFixture implements QueryConnection {
             if (row.get("cid").equals(target)) return failure(770,"already member of channel");
             row.put("cid",target); return response(List.of());
         }
-        if (name.equals("clientgetnamefromuid")) return knownClients.containsKey(p.get("cluid")) ? response(List.of(Map.of("cluid",p.get("cluid"),"cldbid","7","name",knownClients.get(p.get("cluid"))))) : failure(512,"invalid clientID");
+        if (name.equals("clientgetnamefromuid")) return knownClients.containsKey(p.get("cluid")) ? response(List.of(Map.of("cluid",p.get("cluid"),"cldbid",databaseIds.get(p.get("cluid")),"name",knownClients.get(p.get("cluid"))))) : failure(512,"invalid clientID");
         if (name.equals("banadd")) { clients.values().removeIf(row -> row.get("client_unique_identifier").equals(p.get("uid"))); return response(List.of(Map.of("banid",""+ban(p,p.get("uid"),"")))); }
         if (name.equals("banlist")) return bans.isEmpty() ? failure(1281,"database empty result set") : response(bans.values().stream().map(Map::copyOf).toList());
         if (name.equals("bandel")) return bans.remove(Integer.parseInt(p.get("banid"))) == null ? failure(3328,"invalid ban id") : response(List.of());
@@ -113,6 +114,8 @@ public final class AdministrationFixture implements QueryConnection {
             if(name.equals("servergroupaddclient")) values.add(Integer.parseInt(p.get("cldbid"))); else values.remove(Integer.parseInt(p.get("cldbid")));
             return response(List.of());
         }
+        if (name.equals("servergroupsbyclientid")) return response(serverMembers.entrySet().stream().filter(e->e.getValue().contains(Integer.parseInt(p.get("cldbid"))))
+            .map(e->Map.of("sgid",""+e.getKey(),"name",groups.get("servergroup").get(e.getKey()).get("name"),"cldbid",p.get("cldbid"))).toList());
         if (name.equals("servergroupclientlist")) {
             var result=serverMembers.getOrDefault(Integer.parseInt(p.get("sgid")),Set.of()).stream().map(id->Map.of("cldbid",""+id,"client_nickname","Fixture client "+id)).toList();
             return result.isEmpty()?failure(1281,"database empty result set"):response(result);

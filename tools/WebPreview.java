@@ -18,7 +18,7 @@ public class WebPreview {
       public boolean isOpen() { return connection.isOpen(); }
       public boolean getSupportsNotifications() { return connection.getSupportsNotifications(); }
       public QueryResponse execute(QueryCommand command) {
-        if (!Set.of("version", "use", "whoami", "clientupdate", "servernotifyregister", "servernotifyunregister", "serverinfo", "clientlist", "banlist", "channellist", "clientinfo", "channelinfo", "servergrouplist", "channelgrouplist", "servergrouppermlist", "channelgrouppermlist", "channelpermlist", "permissionlist", "servergroupclientlist", "channelgroupclientlist").contains(command.getName()))
+        if (!Set.of("version", "use", "whoami", "clientupdate", "servernotifyregister", "servernotifyunregister", "serverinfo", "clientlist", "banlist", "channellist", "clientinfo", "channelinfo", "servergrouplist", "channelgrouplist", "servergrouppermlist", "channelgrouppermlist", "channelpermlist", "permissionlist", "servergroupclientlist", "channelgroupclientlist", "servergroupsbyclientid", "clientgetnamefromuid").contains(command.getName()))
           throw new IllegalStateException("Live web preview is read-only: " + command.getName());
         return connection.execute(command);
       }
@@ -46,7 +46,7 @@ public class WebPreview {
     environment.put("CERBERUS_PLUGIN_DIRECTORY", plugins.toString());
     environment.put("CERBERUS_REST_PORT", "5178"); environment.put("CERBERUS_REST_HOST", "127.0.0.1");
     environment.put("CERBERUS_WEB_ENABLED", "true"); environment.put("CERBERUS_NICKNAME", "Cerberus Web Preview");
-    if (mode.equals("fixture")) environment.put("CERBERUS_PASSWORD", "local-fixture-only");
+    if (mode.equals("fixture")) { environment.put("CERBERUS_PASSWORD", "local-fixture-only"); environment.put("CERBERUS_ADMIN_UID", "fixture-owner"); }
     var config = BotConfig.Companion.load(mode.equals("live") ? Path.of("config/music-live.properties") : base.resolve("unused.properties"), environment);
     QueryConnection fixture = mode.equals("fixture") ? (QueryConnection) Class.forName("labs.cerberus.ts.AdministrationFixture").getConstructor().newInstance() : null;
     try (var bot = new CerberusBot(config, mode.equals("fixture") ? new VoiceProvider() {
