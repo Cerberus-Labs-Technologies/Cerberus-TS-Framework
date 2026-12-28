@@ -232,15 +232,19 @@ tasks.test {
     useJUnitPlatform()
     // Otherwise a @Test method that returns a value is skipped without failing the build.
     systemProperty("junit.platform.discovery.issue.severity.critical", "WARNING")
+    // Only classes marked with @Execution(CONCURRENT) make use of it; everything else stays in order.
+    systemProperty("junit.jupiter.execution.parallel.enabled", "true")
 
     dependsOn(
         ":examples:welcome-plugin:jar",
-        ":examples:music-plugin:jar"
+        ":examples:music-plugin:jar",
+        ":examples:pelican-plugin:jar"
     )
 
     inputs.files(
         project(":examples:welcome-plugin").tasks.named("jar"),
-        project(":examples:music-plugin").tasks.named("jar")
+        project(":examples:music-plugin").tasks.named("jar"),
+        project(":examples:pelican-plugin").tasks.named("jar")
     )
 
     systemProperty(
@@ -254,6 +258,13 @@ tasks.test {
         "cerberus.music.jar",
         layout.projectDirectory.file(
             "examples/music-plugin/build/libs/music-plugin.jar"
+        ).asFile.absolutePath
+    )
+
+    systemProperty(
+        "cerberus.pelican.jar",
+        layout.projectDirectory.file(
+            "examples/pelican-plugin/build/libs/pelican-plugin.jar"
         ).asFile.absolutePath
     )
 }

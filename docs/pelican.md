@@ -100,15 +100,17 @@ Allocations erforderlich. Bei getrennten Containern zeigt `localhost` nicht auf 
 ## Plugins, Daten und Updates
 
 - Eigene Plugin-JARs in `plugins/` hochladen.
-- Gebündelte Beispiele über `CERBERUS_BUNDLED_PLUGINS` wählen: `welcome`, `music`,
+- Gebündelte Beispiele über `CERBERUS_BUNDLED_PLUGINS` wählen: `welcome`, `music`, `pelican`,
   `server-setup`, kommagetrennte Kombinationen oder `none`.
+- `pelican` lässt berechtigte Personen im Webinterface eigene Gameserver erstellen. Es braucht
+  zwei Schlüssel aus dem Panel, siehe [Gameserver](game-servers.md).
 - **`server-setup` ist standardmäßig aus.** Seine Aktivierung wendet beim Start den in
   [Server-Setup](server-setup.md) beschriebenen Channel-/Gruppenaufbau an.
   Vor Aktivierung `data/plugins/server-setup/config.yml` vorbereiten beziehungsweise nach
   dem ersten Laden gemäß Plugin-Dokumentation anpassen. Das Standardbeispiel nimmt bereits Änderungen vor.
-- Die Namen `plugins/cerberus-bundled-{welcome,music,server-setup}.jar` sind reserviert.
+- Die Namen `plugins/cerberus-bundled-{welcome,music,pelican,server-setup}.jar` sind reserviert.
   Beim Start werden ausgewählte Beispiele auf den Image-Stand aktualisiert; abgewählte
-  Beispiele werden nur unter diesen drei reservierten Namen entfernt. Eigene JARs unter
+  Beispiele werden nur unter diesen vier reservierten Namen entfernt. Eigene JARs unter
   anderen Namen, Plugin-Konfigurationen und Daten bleiben erhalten. Keine zweite Kopie
   desselben Plugins unter anderem Dateinamen hochladen.
 - Konfiguration: `config/cerberus.properties`; Daten, Profile, Tokens und Musikidentitäten:

@@ -9,7 +9,7 @@ WORKDIR /source
 COPY . .
 RUN chmod +x gradlew && CERBERUS_TEST_FFMPEG=/usr/bin/ffmpeg CERBERUS_TEST_FFPROBE=/usr/bin/ffprobe CERBERUS_TEST_NODE=/usr/local/bin/node ./gradlew \
     build :examples:welcome-plugin:build :examples:music-plugin:build \
-    :examples:server-setup-plugin:build installDist --no-daemon --no-watch-fs --console=plain
+    :examples:pelican-plugin:build :examples:server-setup-plugin:build installDist --no-daemon --no-watch-fs --console=plain
 
 FROM node:24-bookworm-slim AS runtime-node
 FROM eclipse-temurin:21-jre-noble AS runtime
@@ -29,6 +29,7 @@ COPY --from=runtime-node /usr/local/bin/node /usr/local/bin/node
 COPY --from=build /source/build/install/cerberus-ts /opt/cerberus/app
 COPY --from=build /source/examples/welcome-plugin/build/libs/welcome-plugin.jar /opt/cerberus/bundled/welcome-plugin.jar
 COPY --from=build /source/examples/music-plugin/build/libs/music-plugin.jar /opt/cerberus/bundled/music-plugin.jar
+COPY --from=build /source/examples/pelican-plugin/build/libs/pelican-plugin.jar /opt/cerberus/bundled/pelican-plugin.jar
 COPY --from=build /source/examples/server-setup-plugin/build/libs/server-setup-plugin.jar /opt/cerberus/bundled/server-setup-plugin.jar
 COPY deploy/pelican/start.sh /opt/cerberus/start.sh
 ENV PATH="/opt/yt-dlp/bin:${PATH}" USER=container \

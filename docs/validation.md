@@ -8,7 +8,7 @@ Der zusätzliche Distributionstest
 bestand Start, Query-Login, Beispiel-Plugin-Befehl und sauberes Herunterfahren.
 
 ```sh
-./gradlew clean build :examples:welcome-plugin:build :examples:music-plugin:build :examples:server-setup-plugin:build installDist
+./gradlew clean build :examples:welcome-plugin:build :examples:music-plugin:build :examples:pelican-plugin:build :examples:server-setup-plugin:build installDist
 python3 tools/check_ts6_reference.py --archive /pfad/zum/offiziellen/teamspeak6-server-linux-arm64.tar.xz
 python3 tools/smoke_distribution.py
 ```
@@ -115,6 +115,20 @@ Am **28. Dezember 2026** Antwortzeiten von Chat-Befehlen verglichen, mit einem V
 
 - Einfach heißt `!whoami` mit 3 Kommandos, der Plugin-Befehl braucht 4. Dessen Maximum entsteht im Plugin: Es hält während seiner Abfragen eine eigene Sperre, auf die der Befehl wartet.
 - Volllast mit sofortigem Neuverbinden (TS3 und TS6) sowie 24 WebQuery-Anfragen in Folge: keine Ablehnung. Mit der festen Pause lehnte TS6 WebQuery nach 10 Anfragen mit Fehler 524 ab.
+
+## Gameserver über Pelican
+
+Am **28. Dezember 2026** gegen ein eigens aufgesetztes Panel (Pelican 1.0.0-rc.2) mit eigener Node (Wings 1.0.0-rc.1) geprüft, alles über das Webinterface und mit einem Konto der Rolle Gameserver:
+
+- Schlüssel eines Administrators, Application-Schlüssel ohne Schreibrecht und ein unbekannter Schlüssel werden mit Begründung abgelehnt.
+- Paper-Server aus dem offiziellen Egg erstellt, EULA angenommen, gestartet, Befehl gesendet, Version geändert, neu installiert (auch nach einer fehlgeschlagenen Einrichtung) und gelöscht. Danach war er im Panel und auf der Node entfernt.
+- Dateien mit Leerzeichen, Umlauten, `%`, `&`, `#`, `?` und Anführungszeichen sowie 20 MB Zufallsdaten kamen unverändert zurück. Über dem Upload-Limit der Node nennt die Meldung die Grenze.
+- Backup mit 226 MB erstellt, heruntergeladen, eingespielt und gelöscht.
+- Ein zweites Konto erreichte nichts davon (HTTP 404), ein Server eines anderen Panel-Benutzers blieb unsichtbar.
+- Die Konsole blieb 13 Minuten ohne Unterbrechung verbunden, obwohl das Ticket der Node nach 10 Minuten abläuft. Ohne Zuschauer trennte sie sich nach 61 Sekunden.
+- Bei angehaltenem Panel bleibt die Liste sichtbar und nennt den Grund.
+
+Nicht live geprüft: mehrere Nodes, Backups auf S3, HTTPS zwischen Framework und Panel, andere Eggs. Bedienprüfung gegen das nachgebaute Panel: [Bericht](validation/web-pelican-browser.json). Einrichtung: [Gameserver](game-servers.md).
 
 ## Grenzen
 

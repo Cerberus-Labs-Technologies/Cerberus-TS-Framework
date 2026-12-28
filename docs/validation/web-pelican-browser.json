@@ -1,0 +1,86 @@
+{
+  "checkedAt": "2026-12-28T12:23:02.404Z",
+  "results": [
+    {
+      "name": "the setup names what is wrong with a key",
+      "passed": true
+    },
+    {
+      "name": "a template opens only what the game allows",
+      "passed": true
+    },
+    {
+      "name": "the new role is given away like any other",
+      "passed": true
+    },
+    {
+      "name": "a game server account sees nothing of the TeamSpeak server",
+      "passed": true
+    },
+    {
+      "name": "limits are set per account",
+      "passed": true
+    },
+    {
+      "name": "a server is created from a template",
+      "passed": true
+    },
+    {
+      "name": "what does not fit cannot be chosen",
+      "passed": true
+    },
+    {
+      "name": "the Minecraft agreement is one button",
+      "passed": true
+    },
+    {
+      "name": "the console takes commands and remembers them",
+      "passed": true
+    },
+    {
+      "name": "files are uploaded, opened and saved",
+      "passed": true
+    },
+    {
+      "name": "files are moved, unpacked and deleted",
+      "passed": true
+    },
+    {
+      "name": "backups are limited, restored and removed",
+      "passed": true
+    },
+    {
+      "name": "settings are saved",
+      "passed": true
+    },
+    {
+      "name": "stopping and starting is visible at once",
+      "passed": true
+    },
+    {
+      "name": "no view overflows, light or dark",
+      "passed": true
+    },
+    {
+      "name": "every control has a name",
+      "passed": true
+    },
+    {
+      "name": "trouble with the panel keeps the list",
+      "passed": true
+    },
+    {
+      "name": "an administrator assigns and helps",
+      "passed": true
+    },
+    {
+      "name": "deleting needs the exact name",
+      "passed": true
+    },
+    {
+      "name": "the change log names who did what",
+      "passed": true
+    }
+  ],
+  "problems": []
+}
