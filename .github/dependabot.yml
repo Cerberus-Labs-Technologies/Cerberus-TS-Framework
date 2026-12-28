@@ -11,6 +11,10 @@ updates:
     groups:
       junit:
         patterns: ["org.junit*"]
+      # Minor Kotlin versions can break the build and would then block the small updates.
+      # Dependabot knows the plugin kotlin("jvm") by the name "jvm".
+      kotlin:
+        patterns: ["jvm", "org.jetbrains.kotlin*"]
       minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: github-actions
