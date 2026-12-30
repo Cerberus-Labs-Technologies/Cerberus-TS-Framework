@@ -213,7 +213,7 @@ dependencies {
 
     implementation("org.hibernate.orm:hibernate-core:7.4.18.Final")
     implementation("com.zaxxer:HikariCP:7.1.0")
-    implementation("io.github.classgraph:classgraph:5.0.0")
+    implementation("io.github.classgraph:classgraph:6.0.3")
 
     runtimeOnly("org.mariadb.jdbc:mariadb-java-client:4.0.0")
 
