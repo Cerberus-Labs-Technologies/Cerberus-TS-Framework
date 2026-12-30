@@ -1,0 +1,8 @@
+# Begrenzt den Build-Cache des Buildx-Builders aus dem Jenkinsfile auf 20 GB.
+# Ohne diese Datei erlaubt BuildKit bis zu 100 GB. Die Werte gelten beim
+# Anlegen des Builders, ein bestehender Builder übernimmt sie nicht.
+[worker.oci]
+  gc = true
+  reservedSpace = "10GB"
+  maxUsedSpace = "20GB"
+  minFreeSpace = "20%"

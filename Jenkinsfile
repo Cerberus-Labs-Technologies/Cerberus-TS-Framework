@@ -65,7 +65,8 @@ pipeline {
                 sh '''
                     set -eu
                     docker buildx inspect "$BUILDER" >/dev/null 2>&1 || \
-                      docker buildx create --name "$BUILDER" --driver docker-container
+                      docker buildx create --name "$BUILDER" --driver docker-container \
+                        --buildkitd-config infra/jenkins-agent/buildkitd.toml
                     docker buildx inspect "$BUILDER" --bootstrap
                 '''
             }
